@@ -310,27 +310,6 @@ jobs:
           expected-role-name: github-p2-5-stage-app
           expected-ref: refs/heads/login-refactor-stage
 
-##########################################################
-#  AWS S3 SYNC OPERATIONS
-#  Publish HTML that already carries the CSP nonce before the
-#  response-headers policy starts requiring that nonce.
-##########################################################
-      - name: AWS S3 Sync Operations
-        run: |
-          APP_V2_S3=$(aws cloudformation list-exports --query "Exports[?Name==\`$STACK_NAME-AppV3S3Bucket-$ENV\`].Value" --no-paginate --output text)
-          aws s3 sync dist/v3/ s3://$APP_V2_S3 --delete
-
-##########################################################
-#  AWS CDN CACHE INVALIDATION
-##########################################################
-      - name: AWS Cloudfront Cache invalidation
-        run: |
-          APP_V2_CDN=$(aws cloudformation list-exports --query "Exports[?Name==\`$STACK_NAME-AppV3CloudFrontDistributionID-$ENV\`].Value" --no-paginate --output text)
-          for i in $APP_V2_CDN; do
-            INVALIDATION_ID=$(aws cloudfront create-invalidation --distribution-id "$i" --paths "/*" --query 'Invalidation.Id' --output text)
-            aws cloudfront wait invalidation-completed --distribution-id "$i" --id "$INVALIDATION_ID"
-          done
-
 ###############################################################
 #  SERVERLESS DEPLOYMENT
 ##############################################################
@@ -338,13 +317,43 @@ jobs:
         run: |
           echo "Serverless Deploying appv3"
           node_modules/.bin/serverless deploy
-          rm -f serverless.yml .env .csp-nonce
         env:
           AppV3S3Bucket: app.${{ env.PUBLICZONENAME }}
           FILESS3BUCKET: files.${{ env.PUBLICZONENAME }}
           FILESS3BUCKETEXIST: true
           S3VERSIONING: true
           NONCURRENTVERSION_EXPIREINDAYS: 30
+
+##########################################################
+#  AWS S3 SYNC OPERATIONS
+#  The bucket export exists only after the stack is created.
+##########################################################
+      - name: AWS S3 Sync Operations
+        run: |
+          set -euo pipefail
+          APP_V2_S3=$(aws cloudformation list-exports --query "Exports[?Name==\`$STACK_NAME-AppV3S3Bucket-$ENV\`].Value" --no-paginate --output text)
+          if [ -z "$APP_V2_S3" ] || [ "$APP_V2_S3" = "None" ]; then
+            echo "ERROR: $STACK_NAME-AppV3S3Bucket-$ENV was not exported" >&2
+            exit 1
+          fi
+          aws s3 sync dist/v3/ s3://$APP_V2_S3 --delete
+
+##########################################################
+#  AWS CDN CACHE INVALIDATION
+##########################################################
+      - name: AWS Cloudfront Cache invalidation
+        run: |
+          set -euo pipefail
+          APP_V2_CDN=$(aws cloudformation list-exports --query "Exports[?Name==\`$STACK_NAME-AppV3CloudFrontDistributionID-$ENV\`].Value" --no-paginate --output text)
+          if [ -z "$APP_V2_CDN" ] || [ "$APP_V2_CDN" = "None" ]; then
+            echo "ERROR: $STACK_NAME-AppV3CloudFrontDistributionID-$ENV was not exported" >&2
+            exit 1
+          fi
+          for i in $APP_V2_CDN; do
+            INVALIDATION_ID=$(aws cloudfront create-invalidation --distribution-id "$i" --paths "/*" --query 'Invalidation.Id' --output text)
+            aws cloudfront wait invalidation-completed --distribution-id "$i" --id "$INVALIDATION_ID"
+          done
+          rm -f serverless.yml .env .csp-nonce
 
 
 
