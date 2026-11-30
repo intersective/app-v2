@@ -11,6 +11,10 @@
  *
  * frame-src allows the activity embeds that otherwise fall back to
  * default-src 'self': YouTube, YouTube no-cookie (Plyr), Vimeo, and Canva.
+ * It also allows same-origin blob documents (PDF and HTML previews) and the
+ * Office Online viewer hosts used for Word, PowerPoint, and Excel files.
+ * media-src allows native audio and video from https hosts, matching img-src.
+ * The files CDN itself stays out of frame-src because it sends X-Frame-Options: DENY.
  * Every other directive stays as deployed. This test fails if the sandbox
  * policy drifts into unrelated directive changes.
  */
@@ -49,13 +53,16 @@ assert.equal(rendered.includes('unsafe-eval'), false);
 for (const directive of unchangedDirectives) {
   assert.ok(rendered.includes(directive), `sandbox policy changed an unrelated directive: ${directive}`);
 }
-assert.equal(rendered.includes('media-src'), false);
 assert.equal(rendered.includes('form-action'), false);
 
-const frameSrc = "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.canva.com";
+const frameSrc = "frame-src 'self' blob: https://view.officeapps.live.com https://word-view.officeapps.live.com https://excel.officeapps.live.com https://powerpoint.officeapps.live.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.canva.com";
 assert.ok(rendered.includes(frameSrc), 'sandbox policy frame-src does not match the activity embed allowlist');
 assert.equal(rendered.match(/frame-src/g).length, 1);
 assert.equal(frameSrc.includes('*'), false);
+
+const mediaSrc = "media-src 'self' blob: https:";
+assert.ok(rendered.includes(mediaSrc), 'sandbox policy media-src does not allow files CDN playback');
+assert.equal(rendered.match(/media-src/g).length, 1);
 
 const scriptSrc = rendered.match(/script-src ([^;]+)/)[1];
 assert.ok(scriptSrc.includes(`'nonce-${nonce}'`));
