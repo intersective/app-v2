@@ -690,7 +690,10 @@ export class TopicComponent implements OnInit, OnChanges, AfterViewChecked, OnDe
     this.topicTimeSpentMs = this.getPersistedTopicTimeSpent(topicId);
     this.topicTimerStartedAt = Date.now();
     this.updateTopicTimeSpentDisplay();
-    this.topicTimerIntervalId = setInterval(() => this.updateTopicTimeSpentDisplay(), 1000);
+    this.topicTimerIntervalId = setInterval(() => {
+      this.updateTopicTimeSpentDisplay();
+      this.cdr.markForCheck();
+    }, 1000);
   }
 
   private stopTopicTimeTracking(): void {

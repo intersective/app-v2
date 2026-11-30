@@ -1,4 +1,4 @@
-import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, provideZonelessChangeDetection } from '@angular/core';
 import { HttpClientTestingModule } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed, fakeAsync, tick, flushMicrotasks } from '@angular/core/testing';
 import { Router } from '@angular/router';
@@ -46,6 +46,7 @@ describe('TopicComponent', () => {
       declarations: [TopicComponent],
       schemas: [CUSTOM_ELEMENTS_SCHEMA],
       providers: [
+        provideZonelessChangeDetection(),
         { provide: TopicService, useValue: topicSpy },
         { provide: FilePreviewService, useValue: filePreviewSpy },
         { provide: EmbedVideoService, useValue: embedSpy },
@@ -161,6 +162,24 @@ describe('TopicComponent', () => {
     component['stopAttentionTracking']();
     expect(component['attentionListeners'].length).toBe(0);
   });
+
+  it('updates the rendered topic timer while the page is idle', fakeAsync(() => {
+    fixture.componentRef.setInput('topic', {
+      id: 5,
+      title: 'Timed topic',
+      content: '',
+      files: [],
+    });
+    fixture.autoDetectChanges();
+
+    const timer = fixture.nativeElement.querySelector('.topic-time-spent span') as HTMLElement;
+    expect(timer.textContent).toContain('0:00');
+
+    tick(1100);
+
+    expect(timer.textContent).toContain('0:01');
+    fixture.destroy();
+  }));
 
   it('should resume persisted topic time from local storage', () => {
     storageSpy.get.withArgs('topicTimeSpent:5').and.returnValue(61000);
