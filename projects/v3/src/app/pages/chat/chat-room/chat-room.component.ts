@@ -1104,7 +1104,12 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
 
     const data: UppyFileData = res.data;
     if (data) {
-      this.addAttachment(data);
+      // The uploader modal dismisses outside Angular, so the thumbnail stays
+      // hidden until the next view event (such as typing) unless we re-enter.
+      this.ngZone.run(() => {
+        this.addAttachment(data);
+        this.cdr.markForCheck();
+      });
     } else if (data) {
       this.notificationsService.presentToast("Failed to upload attachment");
     }

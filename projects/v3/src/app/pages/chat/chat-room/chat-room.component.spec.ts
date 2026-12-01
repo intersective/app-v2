@@ -15,6 +15,7 @@ import { Router, ActivatedRoute, convertToParamMap } from '@angular/router';
 import { IonContent, ModalController, PopoverController } from '@ionic/angular/lazy';
 import { TestUtils } from '@testingv3/utils';
 import { mockMembers } from '@testingv3/fixtures';
+import { UppyUploaderService } from '../../../components/uppy-uploader/uppy-uploader.service';
 
 export class MockElementRef extends ElementRef {
   constructor() { super(null); }
@@ -433,6 +434,30 @@ describe('ChatRoomComponent', () => {
           preview: upload.cdnUrl,
         })
       );
+    });
+
+    it('should refresh the composer as soon as the uploader closes', async () => {
+      const upload = {
+        name: 'cyberpunk.png',
+        url: 'https://cdn.example.com/files/chat/cyberpunk.png',
+        cdnUrl: 'https://cdn.example.com/files/chat/cyberpunk.png',
+        type: 'image/png',
+        size: 1024,
+        bucket: 'chat',
+        path: '/uploads/cyberpunk.png',
+      } as any;
+      const uppy = TestBed.inject(UppyUploaderService);
+      spyOn(uppy, 'open').and.returnValue(Promise.resolve({
+        onDidDismiss: () => Promise.resolve({ data: upload }),
+      } as any));
+      spyOn(component['ngZone'], 'run').and.callThrough();
+      spyOn(component['cdr'], 'markForCheck');
+
+      await component.attachmentSelectPopover(null);
+
+      expect(component['ngZone'].run).toHaveBeenCalled();
+      expect(component['cdr'].markForCheck).toHaveBeenCalled();
+      expect(component.selectedAttachments[0].preview).toBe(upload.cdnUrl);
     });
   });
 
