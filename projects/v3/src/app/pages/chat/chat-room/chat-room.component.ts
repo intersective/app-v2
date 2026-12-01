@@ -1094,7 +1094,7 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
       // tusd custom fields
       bucket: uppyRes.bucket,
       path: uppyRes.path,
-      preview: uppyRes.directUrl || uppyRes.url || uppyRes.tus.uploadUrl,
+      preview: uppyRes.cdnUrl || uppyRes.url || uppyRes.tus.uploadUrl,
     });
   }
 

@@ -38,10 +38,9 @@ The Pusher attachment payload is either `null` or an object containing `name`,
 ## Pre-send preview contract
 
 The composer must display a newly uploaded image before the message is sent.
-At this point the canonical CDN URL may not be immediately readable, so the
-selected attachment uses this fallback order only for its temporary preview:
+The selected attachment uses this fallback order only for its temporary preview:
 
-1. `directUrl`
+1. `cdnUrl`
 2. canonical `url`
 3. TUS `uploadUrl`
 
@@ -60,7 +59,7 @@ API-returned canonical `url`.
 Automated coverage sends an attachment with an unsigned uploader URL while the
 mocked message API returns a signed URL. It verifies that the Pusher event uses
 the API-returned file and never the uploader object. Separate coverage verifies
-that a selected attachment previews `directUrl` while retaining the canonical
+that a selected attachment previews `cdnUrl` while retaining the canonical
 URL for the outgoing message. The preview modal coverage also verifies that its
 rendered media and download actions use the immediate preview URL, while both
 fall back to the canonical URL for attachments that have already been sent.

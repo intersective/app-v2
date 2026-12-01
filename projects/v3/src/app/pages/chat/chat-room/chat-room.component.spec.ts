@@ -409,10 +409,11 @@ describe('ChatRoomComponent', () => {
   });
 
   describe('when testing addAttachment()', () => {
-    it('should preview the direct URL while retaining the canonical message URL', () => {
+    it('should preview the CDN URL while retaining the canonical message URL', () => {
       const upload = {
         name: 'cyberpunk.png',
         url: 'https://cdn.example.com/files/chat/cyberpunk.png',
+        cdnUrl: 'https://cdn.example.com/files/chat/cyberpunk.png',
         directUrl: 'https://uploads.example.com/chat/cyberpunk.png?token=direct',
         extension: 'png',
         type: 'image/png',
@@ -429,7 +430,7 @@ describe('ChatRoomComponent', () => {
       expect(component.selectedAttachments[0]).toEqual(
         jasmine.objectContaining({
           url: upload.url,
-          preview: upload.directUrl,
+          preview: upload.cdnUrl,
         })
       );
     });
