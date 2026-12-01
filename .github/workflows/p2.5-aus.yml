@@ -1,7 +1,7 @@
 # Prepared for Practera 2.5. Not published.
 # Target account 898108681351 region ap-southeast-2 branch login-refactor-aus ENV live.
 # STACK_NAME p2-5-aus is the CloudFormation-safe proposal. A dot is not valid in a stack name.
-# VPCCIDR 22 means 10.22.0.0/16 and is not approved for provisioning.
+# VPCCIDR 20 means 10.20.0.0/16 and is not approved for provisioning.
 ################################################
 #  GITHUB ACTION WORKFLOW NAME
 ################################################
@@ -48,7 +48,7 @@ jobs:
       STACK_NAME: p2-5-aus
       EXPECTED_AWS_ACCOUNT_ID: '898108681351' # Valid values are au,us,uk,p2,lf,nu,p1-sandbox,p1-stage,p2-5-aus,shared only
       ROOTSTACK: app-v3
-      CFNS3BucketName: devops-cfn-templates
+      CFNS3BucketName: p2-5-aus-cfn-898108681351-ap-southeast-2
       PRIVATES3BucketName: devops-shared-private
       PUBLICZONENAME: p2.5-aus.practera.com
       BUILD_CONFIG: custom
@@ -57,7 +57,6 @@ jobs:
       REQUESTOR: ${{ github.event.inputs.REQUESTOR }}
       REASON: ${{ github.event.inputs.REASON }}
       ENDPOINT: app.p2.5-aus.practera.com
-      AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
 
     steps:
 
@@ -88,17 +87,11 @@ jobs:
       - name: Get AWS Organization Number
         id: AWS_ORG
         run: |
-          P2SANDBOX=$(echo $AWS_ACCOUNT_ID | jq -r .P2SANDBOX)
-          if [ -z "$P2SANDBOX" ] || [ "$P2SANDBOX" = "null" ]; then
-            echo "ERROR: AWS_ACCOUNT_ID JSON missing .P2SANDBOX" >&2
+          if [ "$EXPECTED_AWS_ACCOUNT_ID" != "898108681351" ]; then
+            echo "ERROR: aus learner app account must be 898108681351" >&2
             exit 1
           fi
-          if [ "$P2SANDBOX" = "478532957254" ] || [ "$P2SANDBOX" = "497048163947" ]; then
-            echo "ERROR: P2SANDBOX resolved to forbidden account $P2SANDBOX" >&2
-            exit 1
-          fi
-          echo "::add-mask::$P2SANDBOX"
-          echo "P2SANDBOX=$P2SANDBOX" >> $GITHUB_OUTPUT
+          echo "P2SANDBOX=$EXPECTED_AWS_ACCOUNT_ID" >> $GITHUB_OUTPUT
           # C-W1-08: no CENTRALIZED OIDC — tusd-only sandbox
 
 ################################################
@@ -145,8 +138,12 @@ jobs:
       - name: Configure AWS Credentials from p2 sandbox AU account
         uses: ./.github/actions/aws-oidc
         with:
-          role-to-assume: arn:aws:iam::${{ steps.AWS_ORG.outputs.P2SANDBOX }}:role/github-restricted-role-to-assume
+          role-to-assume: arn:aws:iam::898108681351:role/github-p2-5-aus-app
           region: ${{ env.REGION }}
+          role-duration-seconds: 3600
+          target-account-id: "898108681351"
+          expected-role-name: github-p2-5-aus-app
+          expected-ref: refs/heads/login-refactor-aus
 
 ###############################################################
 #  ANGULAR ENVIRONMENT CREATION
@@ -179,8 +176,7 @@ jobs:
           printf "Executing env.sh script\n\n"
           chmod +x env.sh && ./env.sh
 
-          echo "Extracting chatbotSNStopicARN to send stack update"
-          echo "ChatBotSNSTopicARN="$(aws cloudformation list-exports --query "Exports[?Name==\`$STACK_NAME-ChatBotSNSTopicARN-$ENV\`].Value" --no-paginate --output text) >> $GITHUB_ENV
+          echo "aus learner app does not use a chatbot topic."
 
         env:
           CUSTOM_PATH_IMAGE: /appv3/dev/images/
@@ -233,12 +229,17 @@ jobs:
 ##########################################################
       - name: Cloudformation Export variables
         run: |
-          cat >> .env <<EOF
-          CDNSharedACMCertificateArn=$(aws cloudformation list-exports --query "Exports[?Name==\`$STACK_NAME-CDNSharedACMCertificateArn-$ENV\`].Value" --no-paginate --output text)
-          ChatBotSNSTopicARN=$(aws cloudformation list-exports --query "Exports[?Name==\`$STACK_NAME-ChatBotSNSTopicARN-$ENV\`].Value" --no-paginate --output text)
-
-
-          EOF
+          set -euo pipefail
+          CDNSharedACMCertificateArn=$(aws acm list-certificates --region us-east-1 --certificate-statuses ISSUED --query "CertificateSummaryList[?DomainName=='*.p2.5-aus.practera.com'].CertificateArn" --output text)
+          if [ "$(printf '%s\n' "$CDNSharedACMCertificateArn" | wc -w | tr -d ' ')" != "1" ]; then
+            echo "ERROR: expected one aus certificate" >&2
+            exit 1
+          fi
+          case "$CDNSharedACMCertificateArn" in
+            arn:aws:acm:us-east-1:898108681351:certificate/*) ;;
+            *) echo "ERROR: certificate is not in the aus account" >&2; exit 1 ;;
+          esac
+          printf 'CDNSharedACMCertificateArn=%s\n' "$CDNSharedACMCertificateArn" >> .env
 
 
 ##########################################################
@@ -247,8 +248,12 @@ jobs:
       - name: Configure AWS Credentials from p2 p2sandbox AU account
         uses: ./.github/actions/aws-oidc
         with:
-          role-to-assume: arn:aws:iam::${{ steps.AWS_ORG.outputs.P2SANDBOX }}:role/github-restricted-role-to-assume
+          role-to-assume: arn:aws:iam::898108681351:role/github-p2-5-aus-app
           region: us-east-1
+          role-duration-seconds: 3600
+          target-account-id: "898108681351"
+          expected-role-name: github-p2-5-aus-app
+          expected-ref: refs/heads/login-refactor-aus
 
 ##########################################################
 #  CLOUDFORMATION EXPORT VARIABLES
@@ -292,34 +297,17 @@ jobs:
           EOF
 
 ##########################################################
-#  AWS P2SANDBOX ACCOUNT STEPS BELOW ap-southeast-2
+#  AWS P2SANDBOX ACCOUNT STEPS BELOW us-east-1
 ##########################################################
       - name: Configure AWS Credentials from p2 p2sandbox AU account
         uses: ./.github/actions/aws-oidc
         with:
-          role-to-assume: arn:aws:iam::${{ steps.AWS_ORG.outputs.P2SANDBOX }}:role/github-restricted-role-to-assume
+          role-to-assume: arn:aws:iam::898108681351:role/github-p2-5-aus-app
           region: ${{ env.REGION }}
-
-##########################################################
-#  AWS S3 SYNC OPERATIONS
-#  Publish HTML that already carries the CSP nonce before the
-#  response-headers policy starts requiring that nonce.
-##########################################################
-      - name: AWS S3 Sync Operations
-        run: |
-          APP_V2_S3=$(aws cloudformation list-exports --query "Exports[?Name==\`$STACK_NAME-AppV3S3Bucket-$ENV\`].Value" --no-paginate --output text)
-          aws s3 sync dist/v3/ s3://$APP_V2_S3 --delete
-
-##########################################################
-#  AWS CDN CACHE INVALIDATION
-##########################################################
-      - name: AWS Cloudfront Cache invalidation
-        run: |
-          APP_V2_CDN=$(aws cloudformation list-exports --query "Exports[?Name==\`$STACK_NAME-AppV3CloudFrontDistributionID-$ENV\`].Value" --no-paginate --output text)
-          for i in $APP_V2_CDN; do
-            INVALIDATION_ID=$(aws cloudfront create-invalidation --distribution-id "$i" --paths "/*" --query 'Invalidation.Id' --output text)
-            aws cloudfront wait invalidation-completed --distribution-id "$i" --id "$INVALIDATION_ID"
-          done
+          role-duration-seconds: 3600
+          target-account-id: "898108681351"
+          expected-role-name: github-p2-5-aus-app
+          expected-ref: refs/heads/login-refactor-aus
 
 ###############################################################
 #  SERVERLESS DEPLOYMENT
@@ -328,13 +316,43 @@ jobs:
         run: |
           echo "Serverless Deploying appv3"
           node_modules/.bin/serverless deploy
-          rm -f serverless.yml .env .csp-nonce
         env:
           AppV3S3Bucket: app.${{ env.PUBLICZONENAME }}
           FILESS3BUCKET: files.${{ env.PUBLICZONENAME }}
           FILESS3BUCKETEXIST: true
           S3VERSIONING: true
           NONCURRENTVERSION_EXPIREINDAYS: 30
+
+##########################################################
+#  AWS S3 SYNC OPERATIONS
+#  The bucket export exists only after the stack is created.
+##########################################################
+      - name: AWS S3 Sync Operations
+        run: |
+          set -euo pipefail
+          APP_V2_S3=$(aws cloudformation list-exports --query "Exports[?Name==\`$STACK_NAME-AppV3S3Bucket-$ENV\`].Value" --no-paginate --output text)
+          if [ -z "$APP_V2_S3" ] || [ "$APP_V2_S3" = "None" ]; then
+            echo "ERROR: $STACK_NAME-AppV3S3Bucket-$ENV was not exported" >&2
+            exit 1
+          fi
+          aws s3 sync dist/v3/ s3://$APP_V2_S3 --delete
+
+##########################################################
+#  AWS CDN CACHE INVALIDATION
+##########################################################
+      - name: AWS Cloudfront Cache invalidation
+        run: |
+          set -euo pipefail
+          APP_V2_CDN=$(aws cloudformation list-exports --query "Exports[?Name==\`$STACK_NAME-AppV3CloudFrontDistributionID-$ENV\`].Value" --no-paginate --output text)
+          if [ -z "$APP_V2_CDN" ] || [ "$APP_V2_CDN" = "None" ]; then
+            echo "ERROR: $STACK_NAME-AppV3CloudFrontDistributionID-$ENV was not exported" >&2
+            exit 1
+          fi
+          for i in $APP_V2_CDN; do
+            INVALIDATION_ID=$(aws cloudfront create-invalidation --distribution-id "$i" --paths "/*" --query 'Invalidation.Id' --output text)
+            aws cloudfront wait invalidation-completed --distribution-id "$i" --id "$INVALIDATION_ID"
+          done
+          rm -f serverless.yml .env .csp-nonce
 
 
 
@@ -388,14 +406,4 @@ jobs:
 # ################################################
       - name: DevOps Deployment Reporting
         if: always()
-        run: |
-          pip install --upgrade pip
-          pip install --upgrade csvtotable
-          export REASON=$(git log -2 --format=%s | sed -n 2p)
-          export REQUESTOR=${{ github.actor }}
-
-          aws s3 cp s3://$STATUSREPORTS3Bucket/deploy-reporting.sh deploy-reporting.sh
-          chmod +x deploy-reporting.sh && ./deploy-reporting.sh
-          echo "LINK="${GITHUB_REPOSITORY##*/}.html >> $GITHUB_ENV
-          echo $REASON
-          echo $REQUESTOR
+        run: echo "aus learner app does not write to the shared deployment-status bucket."
