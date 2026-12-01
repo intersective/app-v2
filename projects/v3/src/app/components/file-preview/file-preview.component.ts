@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { ModalController } from '@ionic/angular/lazy';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { UtilsService } from '@v3/services/utils.service';
 
 export type FilePreviewKind = 'image' | 'video' | 'audio' | 'pdf' | 'office' | 'text' | 'html' | 'unsupported';
 
@@ -10,6 +11,7 @@ interface PreviewFile {
   filename?: string;
   mimetype?: string;
   type?: string;
+  localPdf?: Blob;
 }
 
 const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'avif', 'ico']);
@@ -31,8 +33,8 @@ const TEXT_PREVIEW_LIMIT = 1_000_000;
 /**
  * The files CDN sends X-Frame-Options: DENY, and the app frame-src policy does
  * not allow that origin, so the file itself cannot be framed. Images and
- * playable media use native elements. PDFs are fetched and framed from a
- * same-origin blob URL. Office documents are framed from Microsoft's viewer.
+ * playable media use native elements. PDFs use same-origin Blob URLs.
+ * Office documents are framed from Microsoft's viewer.
  */
 export function resolvePreviewKind(file: PreviewFile | null | undefined, url: string): FilePreviewKind {
   const mimeKind = kindFromMime(file?.mimetype || file?.type);
@@ -64,7 +66,8 @@ export class FilePreviewComponent implements OnInit, OnDestroy {
 
   constructor(
     public modalController: ModalController,
-    public sanitizer: DomSanitizer
+    public sanitizer: DomSanitizer,
+    private utils: UtilsService,
   ) {}
 
   ngOnInit(): Promise<void> {
@@ -85,15 +88,23 @@ export class FilePreviewComponent implements OnInit, OnDestroy {
   }
 
   get canDownload(): boolean {
-    return !!(this.file?.url || this.url);
+    return !!this.downloadUrl;
   }
 
   download(): void {
-    const target = this.file?.url || this.url;
+    const target = this.downloadUrl;
     if (!target) {
       return;
     }
+    if (this.file?.localPdf) {
+      this.utils.downloadFile(target, this.fileName);
+      return;
+    }
     window.open(target, '_system');
+  }
+
+  private get downloadUrl(): string | null {
+    return this.file?.localPdf ? this.objectUrl : this.file?.url || this.url;
   }
 
   close(): void {
@@ -105,6 +116,12 @@ export class FilePreviewComponent implements OnInit, OnDestroy {
   }
 
   private async prepare(): Promise<void> {
+    if (this.file?.localPdf) {
+      this.kind = 'pdf';
+      this.setBlobPreview(this.file.localPdf, 'application/pdf');
+      return;
+    }
+
     const source = this.previewSource;
     this.kind = source ? resolvePreviewKind(this.file, source) : 'unsupported';
 
@@ -145,18 +162,8 @@ export class FilePreviewComponent implements OnInit, OnDestroy {
       }
 
       const blob = await response.blob();
-      if (this.destroyed) {
-        return;
-      }
       const type = this.kind === 'pdf' ? 'application/pdf' : 'text/html';
-      const typedBlob = blob.type === type ? blob : new Blob([blob], { type });
-      const objectUrl = URL.createObjectURL(typedBlob);
-      if (this.destroyed) {
-        URL.revokeObjectURL(objectUrl);
-        return;
-      }
-      this.objectUrl = objectUrl;
-      this.safeResourceUrl = this.sanitizer.bypassSecurityTrustResourceUrl(objectUrl);
+      this.setBlobPreview(blob, type);
     } catch {
       if (!this.destroyed) {
         this.loadFailed = true;
@@ -166,6 +173,15 @@ export class FilePreviewComponent implements OnInit, OnDestroy {
         this.loading = false;
       }
     }
+  }
+
+  private setBlobPreview(blob: Blob, type: string): void {
+    if (this.destroyed) {
+      return;
+    }
+    const typedBlob = blob.type === type ? blob : new Blob([blob], { type });
+    this.objectUrl = URL.createObjectURL(typedBlob);
+    this.safeResourceUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.objectUrl);
   }
 
   private revokeObjectUrl(): void {

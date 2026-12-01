@@ -16,6 +16,7 @@ import { IonContent, ModalController, PopoverController } from '@ionic/angular/l
 import { TestUtils } from '@testingv3/utils';
 import { mockMembers } from '@testingv3/fixtures';
 import { UppyUploaderService } from '../../../components/uppy-uploader/uppy-uploader.service';
+import { FilePreviewComponent } from '../../../components/file-preview/file-preview.component';
 
 export class MockElementRef extends ElementRef {
   constructor() { super(null); }
@@ -535,6 +536,32 @@ describe('ChatRoomComponent', () => {
   describe('when testing preview()', () => {
     beforeEach(() => {
       modalCtrlSpy.create.calls.reset();
+    });
+
+    it('opens the PDF viewer with the file selected for the draft message', async () => {
+      const pdf = new File(['%PDF-1.4'], 'Project brief.PDF', { type: 'application/octet-stream' });
+      const url = 'https://cdn.example.com/files/chat/brief-object';
+      component.addAttachment({
+        name: pdf.name,
+        type: pdf.type,
+        extension: 'PDF',
+        size: pdf.size,
+        data: pdf,
+        url,
+        cdnUrl: url,
+        directUrl: 'https://uploads.example.com/uploads/brief',
+        bucket: 'chat',
+        path: 'files/chat/brief-object',
+      } as any);
+
+      await component.preview(component.selectedAttachments[0]);
+
+      expect(modalCtrlSpy.create).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        component: FilePreviewComponent,
+        componentProps: jasmine.objectContaining({
+          file: jasmine.objectContaining({ name: 'Project brief.PDF', localPdf: pdf }),
+        }),
+      }));
     });
 
     it(`should call modal controller when previewing file without mimetype`, async () => {

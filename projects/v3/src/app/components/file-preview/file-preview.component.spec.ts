@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { SecurityContext } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DomSanitizer } from '@angular/platform-browser';
 import { IonicModule, ModalController } from '@ionic/angular/lazy';
@@ -58,29 +59,19 @@ describe('FilePreviewComponent', () => {
   let component: FilePreviewComponent;
   let fixture: ComponentFixture<FilePreviewComponent>;
   let modalSpy: ModalController;
-  let domSanitizerSpy: DomSanitizer;
+  let sanitizer: DomSanitizer;
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
       imports: [IonicModule, CommonModule],
       declarations: [FilePreviewComponent],
-      providers: [
-        ModalController,
-        {
-          provide: DomSanitizer,
-          useValue: {
-            sanitize: () => 'safeString',
-            bypassSecurityTrustHtml: () => 'safeString',
-            bypassSecurityTrustResourceUrl: () => 'safeString',
-          },
-        },
-      ],
+      providers: [ModalController],
     });
 
     fixture = TestBed.createComponent(FilePreviewComponent);
     component = fixture.componentInstance;
     modalSpy = TestBed.inject(ModalController);
-    domSanitizerSpy = TestBed.inject(DomSanitizer);
+    sanitizer = TestBed.inject(DomSanitizer);
   });
 
   it('should created', () => {
@@ -96,6 +87,25 @@ describe('FilePreviewComponent', () => {
 
       component.download();
       expect(window.open).toHaveBeenCalledWith(TEST_URL, '_system');
+    });
+
+    it('downloads a draft PDF with its original name', async () => {
+      const pdf = new File(['%PDF-1.4'], 'Project brief.pdf', { type: 'application/pdf' });
+      const file = { name: pdf.name, localPdf: pdf };
+      component.file = file;
+      const createUrl = spyOn(URL, 'createObjectURL').and.callThrough();
+      let download: { url: string; name: string } | undefined;
+      spyOn(HTMLAnchorElement.prototype, 'click').and.callFake(function(this: HTMLAnchorElement) {
+        download = { url: this.href, name: this.download };
+      });
+
+      await component.ngOnInit();
+      component.download();
+
+      expect(download).toEqual({
+        url: createUrl.calls.mostRecent()?.returnValue,
+        name: 'Project brief.pdf',
+      });
     });
   });
 
@@ -122,7 +132,6 @@ describe('FilePreviewComponent', () => {
     it('loads a pdf into a same-origin blob for the viewer', async () => {
       spyOn(URL, 'createObjectURL').and.returnValue('blob:pdf');
       spyOn(window, 'fetch').and.callFake(() => Promise.resolve(new Response('pdf-bytes')));
-      spyOn(domSanitizerSpy, 'bypassSecurityTrustResourceUrl').and.returnValue('safe-pdf' as never);
       component.url = 'https://files.example.test/brief.pdf';
       component.file = { name: 'brief.pdf', url: component.url };
 
@@ -133,8 +142,31 @@ describe('FilePreviewComponent', () => {
       expect(component.loadFailed).toBeFalse();
       const blob = (URL.createObjectURL as jasmine.Spy).calls.mostRecent().args[0] as Blob;
       expect(blob.type).toBe('application/pdf');
-      expect(domSanitizerSpy.bypassSecurityTrustResourceUrl).toHaveBeenCalledWith('blob:pdf');
-      expect(component.safeResourceUrl as unknown as string).toBe('safe-pdf');
+      expect(sanitizer.sanitize(SecurityContext.RESOURCE_URL, component.safeResourceUrl)).toBe('blob:pdf');
+    });
+
+    it('previews the draft PDF bytes without fetching the uploaded object', async () => {
+      const pdf = new File(['%PDF-1.4'], 'Project brief.PDF', { type: 'application/octet-stream' });
+      const file = { name: pdf.name, localPdf: pdf };
+      component.file = file;
+      const fetchSpy = spyOn(window, 'fetch');
+      const createUrl = spyOn(URL, 'createObjectURL').and.callThrough();
+      const revokeUrl = spyOn(URL, 'revokeObjectURL').and.callThrough();
+
+      fixture.detectChanges(false);
+
+      expect(component.kind).toBe('pdf');
+      expect(component.canDownload).toBeTrue();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      const blob = createUrl.calls.argsFor(0)[0] as Blob | undefined;
+      expect(blob?.type).toBe('application/pdf');
+      expect(await blob?.text()).toBe('%PDF-1.4');
+      const previewUrl = createUrl.calls.mostRecent()?.returnValue;
+      const frame = fixture.nativeElement.querySelector('iframe[title="file preview"]') as HTMLIFrameElement;
+      expect(frame?.src).toBe(previewUrl);
+
+      fixture.destroy();
+      expect(revokeUrl).toHaveBeenCalledOnceWith(previewUrl);
     });
 
     it('shows the unavailable state when a pdf cannot be fetched', async () => {
@@ -151,14 +183,13 @@ describe('FilePreviewComponent', () => {
 
     it('frames an office document through the office viewer', async () => {
       const source = 'https://files.example.test/slides.pptx?sig=1';
-      spyOn(domSanitizerSpy, 'bypassSecurityTrustResourceUrl').and.returnValue('safe-office' as never);
       component.url = source;
       component.file = { name: 'slides.pptx', url: source };
 
       await component.ngOnInit();
 
       expect(component.kind).toBe('office');
-      expect(domSanitizerSpy.bypassSecurityTrustResourceUrl).toHaveBeenCalledWith(
+      expect(sanitizer.sanitize(SecurityContext.RESOURCE_URL, component.safeResourceUrl)).toBe(
         `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(source)}`
       );
     });
