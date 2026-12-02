@@ -6,8 +6,10 @@ import { IonContent, ModalController, PopoverController } from '@ionic/angular/l
 
 import { BrowserStorageService } from '@v3/services/storage.service';
 import { UtilsService } from '@v3/services/utils.service';
+import { FilePreviewService } from '@v3/services/file-preview.service';
 import { PusherService, SendMessageParam } from '@v3/services/pusher.service';
 import { ChatService, ChatChannel, Message, MessageListResult, ChannelMembers, FileResponse } from '@v3/services/chat.service';
+import { resolvePreviewKind } from '../../../components/file-preview/file-preview.component';
 import { ChatPreviewComponent } from '../chat-preview/chat-preview.component';
 import { ChatInfoComponent } from '../chat-info/chat-info.component';
 import { EditMessagePopupComponent } from '../edit-message-popup/edit-message-popup.component';
@@ -32,6 +34,7 @@ interface selectedAttachment {
   size: number; // size of the attachment
   extension: string; // extension of the attachment
   preview: string; // preview url
+  localPdf?: Blob;
 }
 
 @Component({
@@ -163,6 +166,7 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
     private route: ActivatedRoute,
     public popoverController: PopoverController,
     private uppyUploaderService: UppyUploaderService,
+    private filePreviewService: FilePreviewService,
     private notificationsService: NotificationsService,
     @Inject(DOCUMENT) private readonly document: Document
   ) {
@@ -1044,6 +1048,13 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
       return;
     }
 
+    if (file?.localPdf) {
+      return this.filePreviewService.openModal('', {
+        name: file.name,
+        localPdf: file.localPdf,
+      });
+    }
+
     const modal = await this.modalController.create({
       component: ChatPreviewComponent,
       componentProps: {
@@ -1084,7 +1095,7 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   addAttachment(uppyRes: UppyFileData) {
-    this.selectedAttachments.push({
+    const attachment: selectedAttachment = {
       name: uppyRes.name,
       url: uppyRes.url || uppyRes.tus.uploadUrl,
       extension: uppyRes.extension,
@@ -1095,7 +1106,11 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
       bucket: uppyRes.bucket,
       path: uppyRes.path,
       preview: uppyRes.cdnUrl || uppyRes.url || uppyRes.tus.uploadUrl,
-    });
+    };
+    if (uppyRes.data instanceof Blob && resolvePreviewKind(attachment, attachment.url) === 'pdf') {
+      attachment.localPdf = uppyRes.data;
+    }
+    this.selectedAttachments.push(attachment);
   }
 
   async attachmentSelectPopover(ev: any) {
