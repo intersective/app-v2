@@ -1,4 +1,4 @@
-import { Component, Input, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, Input, NgZone, OnInit } from '@angular/core';
 import { ModalController } from '@ionic/angular/lazy';
 import { ChatService, EditMessageParam, Message } from '@v3/services/chat.service';
 import { QuillModules } from 'ngx-quill';
@@ -31,7 +31,9 @@ export class EditMessagePopupComponent implements OnInit {
 
   constructor(
     private modalController: ModalController,
-    private chatService: ChatService
+    private chatService: ChatService,
+    private ngZone: NgZone,
+    private cdr: ChangeDetectorRef
   ) {}
 
   ngOnInit() {
@@ -57,11 +59,17 @@ export class EditMessagePopupComponent implements OnInit {
 
     this.chatService.editChatMessage(editParam).subscribe({
       next: () => {
-        this.updateSuccess = true;
-        this.sending = false;
+        this.ngZone.run(() => {
+          this.updateSuccess = true;
+          this.sending = false;
+          this.cdr.markForCheck();
+        });
       },
       error: (error) => {
-        this.sending = false;
+        this.ngZone.run(() => {
+          this.sending = false;
+          this.cdr.markForCheck();
+        });
         console.error('error editing message', error);
       },
     });
