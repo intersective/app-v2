@@ -319,6 +319,7 @@ export class TopicComponent implements OnInit, OnChanges, AfterViewChecked, OnDe
         autoplay: false,
         clickToPlay: true,
         hideControls: false,
+        iconUrl: new URL('assets/plyr/plyr.svg', this.document.baseURI).href,
         controls: [
           'play-large', 'play', 'progress', 'current-time',
           'mute', 'volume', 'settings', 'fullscreen'
