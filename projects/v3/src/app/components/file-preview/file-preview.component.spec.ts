@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { SecurityContext } from '@angular/core';
+import { NgZone, SecurityContext } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DomSanitizer } from '@angular/platform-browser';
 import { IonicModule, ModalController } from '@ionic/angular/lazy';
@@ -204,6 +204,25 @@ describe('FilePreviewComponent', () => {
       expect(component.kind).toBe('text');
       expect(component.textContent).toBe('hello preview');
       expect(component.loading).toBeFalse();
+    });
+
+    it('replaces the spinner when the file body resolves outside Angular', async () => {
+      let resolveFetch: (value: Response) => void = () => undefined;
+      spyOn(window, 'fetch').and.callFake(() => new Promise((resolve) => {
+        resolveFetch = resolve;
+      }));
+      component.url = 'https://files.example.test/notes.txt';
+      component.file = { name: 'notes.txt', url: component.url };
+      fixture.autoDetectChanges(true);
+      expect(fixture.nativeElement.querySelector('ion-spinner')).not.toBeNull();
+
+      TestBed.inject(NgZone).runOutsideAngular(() => {
+        resolveFetch(new Response('hello preview'));
+      });
+      await fixture.whenStable();
+
+      expect(fixture.nativeElement.querySelector('ion-spinner')).toBeNull();
+      expect(fixture.nativeElement.querySelector('pre.text-preview')?.textContent).toContain('hello preview');
     });
 
     it('revokes the preview blob when the modal closes', async () => {

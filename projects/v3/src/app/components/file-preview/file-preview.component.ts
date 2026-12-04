@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, NgZone, OnDestroy, OnInit } from '@angular/core';
 import { ModalController } from '@ionic/angular/lazy';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { UtilsService } from '@v3/services/utils.service';
@@ -68,6 +68,8 @@ export class FilePreviewComponent implements OnInit, OnDestroy {
     public modalController: ModalController,
     public sanitizer: DomSanitizer,
     private utils: UtilsService,
+    private ngZone: NgZone,
+    private cdr: ChangeDetectorRef,
   ) {}
 
   ngOnInit(): Promise<void> {
@@ -170,7 +172,12 @@ export class FilePreviewComponent implements OnInit, OnDestroy {
       }
     } finally {
       if (!this.destroyed) {
-        this.loading = false;
+        // response.blob()/text() resolve outside Angular, so the modal stays on
+        // the spinner until the next user event (such as closing it).
+        this.ngZone.run(() => {
+          this.loading = false;
+          this.cdr.markForCheck();
+        });
       }
     }
   }
