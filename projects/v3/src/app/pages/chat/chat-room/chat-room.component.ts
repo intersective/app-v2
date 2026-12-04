@@ -10,7 +10,6 @@ import { FilePreviewService } from '@v3/services/file-preview.service';
 import { PusherService, SendMessageParam } from '@v3/services/pusher.service';
 import { ChatService, ChatChannel, Message, MessageListResult, ChannelMembers, FileResponse } from '@v3/services/chat.service';
 import { resolvePreviewKind } from '../../../components/file-preview/file-preview.component';
-import { ChatPreviewComponent } from '../chat-preview/chat-preview.component';
 import { ChatInfoComponent } from '../chat-info/chat-info.component';
 import { EditMessagePopupComponent } from '../edit-message-popup/edit-message-popup.component';
 import { Subject, Subscription, timer } from 'rxjs';
@@ -1055,13 +1054,12 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
       });
     }
 
-    const modal = await this.modalController.create({
-      component: ChatPreviewComponent,
-      componentProps: {
-        file,
-      },
+    return this.filePreviewService.preview({
+      ...file,
+      url: file?.preview || file?.url,
+      name: file?.name || file?.filename,
+      mimetype: file?.mimetype || file?.type,
     });
-    return await modal.present();
   }
 
   // @Deprecated in case we need it later

@@ -35,7 +35,7 @@ describe('ChatRoomComponent', () => {
   let MockIoncontent: IonContent;
   const modalSpy = jasmine.createSpyObj('Modal', ['present', 'onDidDismiss']);
   modalSpy.onDidDismiss.and.returnValue(new Promise(() => { }));
-  let modalCtrlSpy: any;
+  let modalCtrlSpy = jasmine.createSpyObj('ModalController', ['create', 'dismiss']);
 
   beforeEach(waitForAsync(() => {
     TestBed.configureTestingModule({
@@ -564,7 +564,7 @@ describe('ChatRoomComponent', () => {
       }));
     });
 
-    it(`should call modal controller when previewing file without mimetype`, async () => {
+    it('opens the shared file preview for an attachment without a mimetype', async () => {
       const file = {
         filename: 'unnamed.jpg',
         mimetype: null,
@@ -572,10 +572,17 @@ describe('ChatRoomComponent', () => {
         status: 'Stored'
       };
       await component.preview(file);
-      expect(modalCtrlSpy.create.calls.count()).toBe(1);
+      expect(modalCtrlSpy.create).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        component: FilePreviewComponent,
+        cssClass: 'file-preview-modal',
+        componentProps: jasmine.objectContaining({
+          url: file.url,
+          file: jasmine.objectContaining({ name: 'unnamed.jpg', url: file.url }),
+        }),
+      }));
     });
 
-    it(`should call modal controller when previewing file with mimetype`, async () => {
+    it('opens the shared file preview for an attachment with a mimetype', async () => {
       const file = {
         filename: 'unnamed.jpg',
         mimetype: 'image/jpeg',
@@ -583,7 +590,31 @@ describe('ChatRoomComponent', () => {
         status: 'Stored'
       };
       await component.preview(file);
-      expect(modalCtrlSpy.create.calls.count()).toBe(1);
+      expect(modalCtrlSpy.create).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        component: FilePreviewComponent,
+        cssClass: 'file-preview-modal',
+        componentProps: jasmine.objectContaining({
+          url: file.url,
+          file: jasmine.objectContaining({ mimetype: 'image/jpeg' }),
+        }),
+      }));
+    });
+
+    it('previews a draft attachment from its immediate URL', async () => {
+      const preview = 'https://uploads.example.com/chat/image.png?token=direct';
+      await component.preview({
+        name: 'image.png',
+        type: 'image/png',
+        url: 'https://cdn.example.com/chat/image.png',
+        preview,
+      });
+      expect(modalCtrlSpy.create).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        component: FilePreviewComponent,
+        componentProps: jasmine.objectContaining({
+          url: preview,
+          file: jasmine.objectContaining({ mimetype: 'image/png', url: preview }),
+        }),
+      }));
     });
   });
 
