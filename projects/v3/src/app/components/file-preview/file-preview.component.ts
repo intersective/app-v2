@@ -172,8 +172,8 @@ export class FilePreviewComponent implements OnInit, OnDestroy {
       }
     } finally {
       if (!this.destroyed) {
-        // response.blob()/text() resolve outside Angular, so the modal stays on
-        // the spinner until the next user event (such as closing it).
+        // Zoneless change detection does not refresh the modal after fetch.
+        // Without this, the spinner stays up until the next click (closing it).
         this.ngZone.run(() => {
           this.loading = false;
           this.cdr.markForCheck();
