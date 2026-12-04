@@ -11,8 +11,8 @@ class AchievementModalPage {
     this.fixture = fixture;
   }
 
-  get badge() {
-    return this.query<HTMLElement>('#achievementBadgePopup');
+  get details() {
+    return this.query<HTMLElement>('.details-container');
   }
   //// query helpers ////
   private query<T>(selector: string): T {
@@ -26,7 +26,6 @@ class AchievementModalPage {
 describe('AchievementPopUpComponent', () => {
   let component: AchievementPopUpComponent;
   let fixture: ComponentFixture<AchievementPopUpComponent>;
-  let page: AchievementModalPage;
   let modalCtrlSpy: jasmine.SpyObj<ModalController>;
 
   // Set achievement immediately after component creation, before any Zone-triggered
@@ -63,7 +62,6 @@ describe('AchievementPopUpComponent', () => {
     fixture = TestBed.createComponent(AchievementPopUpComponent);
     component = fixture.componentInstance;
     component.achievement = { ...defaultAchievement };
-    page = new AchievementModalPage(fixture);
   }));
 
   it('should create', () => {
@@ -76,6 +74,33 @@ describe('AchievementPopUpComponent', () => {
 
     const image: HTMLImageElement = fixture.nativeElement.querySelector('#achievement-image');
     expect(image.getAttribute('src')).toBe('assets/achievement-popup-default.svg');
+  });
+
+  function badgeText(type: string, points: number | undefined, hideName?: boolean): string {
+    const popup = TestBed.createComponent(AchievementPopUpComponent);
+    popup.componentInstance.type = type;
+    popup.componentInstance.achievement = { ...defaultAchievement, points };
+    popup.componentInstance.hideName = hideName;
+    popup.detectChanges();
+    return new AchievementModalPage(popup).details.textContent;
+  }
+
+  it('shows points in the earned-badge notification', () => {
+    expect(badgeText('notification', 10)).toMatch(/10\s+points!/);
+  });
+
+  it('shows a single point in the badge details', () => {
+    expect(badgeText('', 1)).toMatch(/1\s+point!/);
+  });
+
+  for (const points of [0, undefined]) {
+    it(`omits points from the notification when points are ${points}`, () => {
+      expect(badgeText('notification', points)).not.toMatch(/\b\d+\s+points?!/);
+    });
+  }
+
+  it('omits points when the badge name is hidden', () => {
+    expect(badgeText('notification', 10, true)).not.toMatch(/10\s+points!/);
   });
 
   describe('ionViewDidEnter()', () => {

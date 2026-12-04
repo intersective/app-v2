@@ -285,7 +285,6 @@ describe('PusherService', async () => {
       service['channels'].chat = existingChannels;
       service['activeScope'] = { programId: null, projectId: null, timelineId: 1 };
       service['pusher'] = jasmine.createSpyObj('pusher', [], {
-        config: { auth: { headers: {} } },
         connection: { state: 'connected' },
       });
       apolloSpy.graphQLFetch.and.returnValue(
@@ -394,7 +393,6 @@ describe('PusherService', async () => {
         'unsubscribe',
       ], {
         connection,
-        config: { auth: { headers: {} } },
       });
       oldPusher.disconnect.and.callFake(() => connection.state = 'disconnected');
       service['pusher'] = oldPusher;
@@ -417,18 +415,15 @@ describe('PusherService', async () => {
       expect(oldPusher.connect).toHaveBeenCalled();
       expect(service['initialisePusher']).not.toHaveBeenCalled();
       expect(service['pusher']).toBe(oldPusher);
-      expect(oldPusher.config.auth.headers.apikey).toBe('new-key');
-      expect(oldPusher.config.auth.headers.timelineid).toBe(2);
     }));
 
-    it('should update credentials without replacing the same-scope connection', fakeAsync(() => {
+    it('should preserve the connection when credentials rotate within the same scope', fakeAsync(() => {
       const currentPusher = jasmine.createSpyObj('currentPusher', [
         'disconnect',
         'connect',
         'allChannels',
       ], {
         connection: { state: 'connected' },
-        config: { auth: { headers: {} } },
       });
       service['pusher'] = currentPusher;
       service['activeScope'] = { programId: null, projectId: null, timelineId: 1 };
@@ -446,7 +441,6 @@ describe('PusherService', async () => {
       expect(service.unsubscribeChannels).not.toHaveBeenCalled();
       expect(currentPusher.disconnect).not.toHaveBeenCalled();
       expect(service['initialisePusher']).not.toHaveBeenCalled();
-      expect(currentPusher.config.auth.headers.apikey).toBe('rotated-key');
     }));
 
     it('should share one in-flight initialisation between concurrent callers', fakeAsync(() => {
@@ -484,10 +478,9 @@ describe('PusherService', async () => {
       expect(service['channels']).toEqual({ notification: null, chat: [] });
     });
 
-    it('should reset scope, retry state, auth headers, and the connection on logout', () => {
+    it('should reset scope, retry state, and the connection on logout', () => {
       const notificationSubscription = jasmine.createSpyObj('notificationSubscription', ['unbind_all']);
       const pusher = jasmine.createSpyObj('pusher', ['disconnect', 'unsubscribe'], {
-        config: { auth: { headers: { apikey: 'old-key', timelineid: 1 } } },
         connection: { state: 'connected' },
       });
       service['pusher'] = pusher;
@@ -508,8 +501,6 @@ describe('PusherService', async () => {
       expect(service['retryAttempted']).toEqual({ notification: false, chat: false });
       expect(service['pendingRetryTypes'].size).toBe(0);
       expect(service['retryTimer']).toBeNull();
-      expect(pusher.config.auth.headers.apikey).toBe('');
-      expect(pusher.config.auth.headers.timelineid).toBe('');
     });
 
     it('should prevent an in-flight initialisation from restarting after reset', fakeAsync(() => {
@@ -521,7 +512,6 @@ describe('PusherService', async () => {
         'connect',
         'unsubscribe',
       ], {
-        config: { auth: { headers: {} } },
         connection: { state: 'connected' },
       });
       const initialisePusherSpy = spyOn<any>(service, 'initialisePusher').and.returnValue(pusher);
@@ -541,7 +531,6 @@ describe('PusherService', async () => {
     it('should retry a failed channel type only once', fakeAsync(() => {
       const scope = { programId: 1, projectId: 11, timelineId: 1 };
       const pusher = jasmine.createSpyObj('pusher', ['disconnect', 'connect'], {
-        config: { auth: { headers: {} } },
         connection: { state: 'connected' },
       });
       service['pusher'] = pusher;
@@ -565,7 +554,6 @@ describe('PusherService', async () => {
     it('should batch notification and chat retries into one reconnect', fakeAsync(() => {
       const scope = { programId: 1, projectId: 11, timelineId: 1 };
       const pusher = jasmine.createSpyObj('pusher', ['disconnect', 'connect'], {
-        config: { auth: { headers: {} } },
         connection: { state: 'connected' },
       });
       service['pusher'] = pusher;
@@ -590,7 +578,6 @@ describe('PusherService', async () => {
     it('should not cancel a pending retry during same-scope discovery', fakeAsync(() => {
       const scope = { programId: 1, projectId: 11, timelineId: 1 };
       const pusher = jasmine.createSpyObj('pusher', ['disconnect', 'connect'], {
-        config: { auth: { headers: {} } },
         connection: { state: 'connected' },
       });
       service['pusher'] = pusher;
@@ -626,7 +613,6 @@ describe('PusherService', async () => {
         'connect',
         'unsubscribe',
       ], {
-        config: { auth: { headers: {} } },
         connection,
       });
       pusher.disconnect.and.callFake(() => {
@@ -664,7 +650,6 @@ describe('PusherService', async () => {
         unbind_all: jasmine.createSpy('unbind_all'),
       };
       const pusher = jasmine.createSpyObj('pusher', ['subscribe', 'unsubscribe'], {
-        config: { auth: { headers: {} } },
         connection: { state: 'connected' },
       });
       pusher.subscribe.and.returnValue(subscription);
@@ -687,6 +672,46 @@ describe('PusherService', async () => {
   });
 
   describe('initialisePusher()', () => {
+    it('authorizes private channels with credentials for the current experience', async () => {
+      spyOn(Pusher.prototype, 'connect').and.stub();
+      const request = jasmine.createSpyObj<ReturnType<typeof Pusher.Runtime.createXHR>>(
+        'authorization request', ['open', 'setRequestHeader', 'send']
+      );
+      const headers = new Map<string, string>();
+      request.setRequestHeader.and.callFake((name, value) => {
+        headers.set(name, String(value));
+      });
+      spyOn(Pusher.Runtime, 'createXHR').and.returnValue(request);
+      service['apiurl'] = 'https://graphql.example.test/';
+      storageSpy.getUser.and.returnValue({ apikey: 'initial-key', timelineId: 1 });
+      await service.initialise();
+
+      const pusher = service['pusher'];
+      const expectAuthorization = (apikey: string, timelineId: string) => {
+        headers.clear();
+        pusher.config.channelAuthorizer(
+          { socketId: '1.1', channelName: 'private-test' }, () => undefined
+        );
+        expect(headers.get('apikey')).toBe(apikey);
+        expect(headers.get('timelineid')).toBe(timelineId);
+      };
+
+      expectAuthorization('initial-key', '1');
+      expect(request.open).toHaveBeenCalledWith('POST', 'https://graphql.example.test/pusher_auth', true);
+
+      storageSpy.getUser.and.returnValue({ apikey: 'rotated-key', timelineId: 1 });
+      expectAuthorization('rotated-key', '1');
+
+      storageSpy.getUser.and.returnValue({ apikey: 'new-experience-key', timelineId: 2 });
+      expectAuthorization('', '');
+      await service.initialise();
+      expect(service['pusher']).toBe(pusher);
+      expectAuthorization('new-experience-key', '2');
+
+      service.reset();
+      expectAuthorization('', '');
+    });
+
     it('should skip initiation if storage is empty apikey or timelineid', () => {
       service['pusher'] = undefined;
 

@@ -1,6 +1,6 @@
 <ion-header mode="ios" aria-label="file preview">
   <ion-toolbar>
-    @if (file.url) {
+    @if (canDownload) {
       <ion-icon
         name="download-outline"
         (click)="download()"
@@ -12,6 +12,7 @@
         class="ion-margin-start focusable"
         role="button"
         tabindex="0"
+        aria-label="download"
       ></ion-icon>
     }
 
@@ -26,10 +27,54 @@
       class="ion-margin-start focusable"
       role="button"
       tabindex="0"
+      aria-label="close preview"
     ></ion-icon>
   </ion-toolbar>
 </ion-header>
 
 <ion-content color="light" class="ion-text-center">
-  <iframe [src]="sanitizer.bypassSecurityTrustResourceUrl(url)" width="100%" height="100%"></iframe>
+  @if (loading) {
+    <div class="preview-fill">
+      <ion-spinner name="crescent" aria-label="Loading preview"></ion-spinner>
+    </div>
+  } @else if (kind === 'image' && !loadFailed) {
+    <div class="preview-fill">
+      <img [src]="previewSource" [alt]="fileName" (error)="markFailed()">
+    </div>
+  } @else if (kind === 'video' && !loadFailed) {
+    <div class="preview-fill">
+      <video
+        controls
+        playsinline
+        preload="metadata"
+        controlsList="nodownload"
+        [src]="previewSource"
+        (error)="markFailed()"
+      >
+        <p i18n="video not supported message">
+          Your browser doesn't support HTML5 video.
+        </p>
+      </video>
+    </div>
+  } @else if (kind === 'audio' && !loadFailed) {
+    <div class="preview-fill">
+      <audio controls preload="metadata" [src]="previewSource" (error)="markFailed()"></audio>
+    </div>
+  } @else if ((kind === 'pdf' || kind === 'html' || kind === 'office') && safeResourceUrl && !loadFailed) {
+    <div class="preview-fill">
+      <iframe
+        class="preview-frame"
+        [src]="safeResourceUrl"
+        [attr.sandbox]="kind === 'html' ? '' : null"
+        title="file preview"
+      ></iframe>
+    </div>
+  } @else if (kind === 'text' && !loadFailed) {
+    <pre class="text-preview">{{ textContent }}</pre>
+  } @else {
+    <div class="preview-fill fallback">
+      <ion-icon name="document-outline" aria-hidden="true"></ion-icon>
+      <p i18n="file preview unavailable">This file can't be previewed here. Use the download button to open it.</p>
+    </div>
+  }
 </ion-content>
