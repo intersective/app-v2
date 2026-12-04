@@ -319,6 +319,7 @@ export class TopicComponent implements OnInit, OnChanges, AfterViewChecked, OnDe
         autoplay: false,
         clickToPlay: true,
         hideControls: false,
+        iconUrl: new URL('assets/plyr/plyr.svg', this.document.baseURI).href,
         controls: [
           'play-large', 'play', 'progress', 'current-time',
           'mute', 'volume', 'settings', 'fullscreen'
@@ -690,7 +691,10 @@ export class TopicComponent implements OnInit, OnChanges, AfterViewChecked, OnDe
     this.topicTimeSpentMs = this.getPersistedTopicTimeSpent(topicId);
     this.topicTimerStartedAt = Date.now();
     this.updateTopicTimeSpentDisplay();
-    this.topicTimerIntervalId = setInterval(() => this.updateTopicTimeSpentDisplay(), 1000);
+    this.topicTimerIntervalId = setInterval(() => {
+      this.updateTopicTimeSpentDisplay();
+      this.cdr.markForCheck();
+    }, 1000);
   }
 
   private stopTopicTimeTracking(): void {

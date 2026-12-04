@@ -3,7 +3,6 @@ import { NgModule } from '@angular/core';
 import { ChatPage } from './chat.page';
 import { ChatListComponent } from './chat-list/chat-list.component';
 import { ChatRoomComponent } from './chat-room/chat-room.component';
-import { ChatPreviewComponent } from './chat-preview/chat-preview.component';
 import { ChatRoutingModule } from './chat-routing.module';
 import { ChatViewComponent } from './chat-view/chat-view.component';
 import { ChatInfoComponent } from './chat-info/chat-info.component';
@@ -35,7 +34,6 @@ Quill.register('modules/magicUrl', MagicUrl);
   declarations: [
     ChatPage,
     ChatListComponent,
-    ChatPreviewComponent,
     ChatRoomComponent,
     ChatViewComponent,
     ChatInfoComponent,

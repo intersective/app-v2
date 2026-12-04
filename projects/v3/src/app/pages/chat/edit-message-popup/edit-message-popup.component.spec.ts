@@ -1,8 +1,9 @@
-import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
-import { ModalController } from '@ionic/angular/lazy';
+import { IonicModule, ModalController } from '@ionic/angular/lazy';
 import { ChatService } from '@v3/services/chat.service';
-import { of, throwError } from 'rxjs';
+import { QuillModule } from 'ngx-quill';
+import { of, Subject, throwError } from 'rxjs';
 import { EditMessagePopupComponent } from './edit-message-popup.component';
 import { FormsModule } from '@angular/forms';
 
@@ -14,17 +15,14 @@ describe('EditMessagePopupComponent', () => {
 
   beforeEach(waitForAsync(() => {
     TestBed.configureTestingModule({
-      imports: [FormsModule],
+      imports: [FormsModule, IonicModule.forRoot(), QuillModule.forRoot()],
       declarations: [EditMessagePopupComponent],
       schemas: [CUSTOM_ELEMENTS_SCHEMA],
       providers: [
+        provideZonelessChangeDetection(),
         {
           provide: ChatService,
           useValue: jasmine.createSpyObj('ChatService', ['editChatMessage']),
-        },
-        {
-          provide: ModalController,
-          useValue: jasmine.createSpyObj('ModalController', ['dismiss']),
         },
       ],
     }).compileComponents();
@@ -34,7 +32,8 @@ describe('EditMessagePopupComponent', () => {
     fixture = TestBed.createComponent(EditMessagePopupComponent);
     component = fixture.componentInstance;
     chatServiceSpy = TestBed.inject(ChatService) as jasmine.SpyObj<ChatService>;
-    modalCtrlSpy = TestBed.inject(ModalController) as jasmine.SpyObj<ModalController>;
+    modalCtrlSpy = jasmine.createSpyObj('ModalController', ['dismiss']);
+    (component as any).modalController = modalCtrlSpy;
   });
 
   it('should create', () => {
@@ -100,6 +99,40 @@ describe('EditMessagePopupComponent', () => {
       component.sending = true;
       component.editMessage();
       expect(chatServiceSpy.editChatMessage).not.toHaveBeenCalled();
+    });
+
+    describe('when the save completes asynchronously', () => {
+      let response: Subject<{ data: { editChatLog: { success: boolean } } }>;
+      let dialog: HTMLElement;
+
+      beforeEach(async () => {
+        response = new Subject();
+        chatServiceSpy.editChatMessage.and.returnValue(response);
+        dialog = fixture.nativeElement;
+
+        await fixture.whenStable();
+        const updateButton = Array.from(dialog.querySelectorAll<HTMLElement>('ion-button'))
+          .find(button => button.textContent.includes('Update Message'));
+        updateButton?.click();
+        await fixture.whenStable();
+
+        expect(dialog.querySelector('ion-spinner')).not.toBeNull();
+      });
+
+      it('shows the confirmation without another interaction', async () => {
+        response.next({ data: { editChatLog: { success: true } } });
+        response.complete();
+        await fixture.whenStable();
+
+        expect(dialog.textContent).toContain('Your message has been updated.');
+      });
+
+      it('clears the spinner after a failed save', async () => {
+        response.error(new Error('api error'));
+        await fixture.whenStable();
+
+        expect(dialog.querySelector('ion-spinner')).toBeNull();
+      });
     });
   });
 
