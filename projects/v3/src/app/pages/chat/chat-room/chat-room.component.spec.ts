@@ -15,6 +15,8 @@ import { Router, ActivatedRoute, convertToParamMap } from '@angular/router';
 import { IonContent, ModalController, PopoverController } from '@ionic/angular/lazy';
 import { TestUtils } from '@testingv3/utils';
 import { mockMembers } from '@testingv3/fixtures';
+import { UppyUploaderService } from '../../../components/uppy-uploader/uppy-uploader.service';
+import { FilePreviewComponent } from '../../../components/file-preview/file-preview.component';
 
 export class MockElementRef extends ElementRef {
   constructor() { super(null); }
@@ -33,7 +35,7 @@ describe('ChatRoomComponent', () => {
   let MockIoncontent: IonContent;
   const modalSpy = jasmine.createSpyObj('Modal', ['present', 'onDidDismiss']);
   modalSpy.onDidDismiss.and.returnValue(new Promise(() => { }));
-  let modalCtrlSpy: any;
+  let modalCtrlSpy = jasmine.createSpyObj('ModalController', ['create', 'dismiss']);
 
   beforeEach(waitForAsync(() => {
     TestBed.configureTestingModule({
@@ -409,10 +411,11 @@ describe('ChatRoomComponent', () => {
   });
 
   describe('when testing addAttachment()', () => {
-    it('should preview the direct URL while retaining the canonical message URL', () => {
+    it('should preview the CDN URL while retaining the canonical message URL', () => {
       const upload = {
         name: 'cyberpunk.png',
         url: 'https://cdn.example.com/files/chat/cyberpunk.png',
+        cdnUrl: 'https://cdn.example.com/files/chat/cyberpunk.png',
         directUrl: 'https://uploads.example.com/chat/cyberpunk.png?token=direct',
         extension: 'png',
         type: 'image/png',
@@ -429,9 +432,33 @@ describe('ChatRoomComponent', () => {
       expect(component.selectedAttachments[0]).toEqual(
         jasmine.objectContaining({
           url: upload.url,
-          preview: upload.directUrl,
+          preview: upload.cdnUrl,
         })
       );
+    });
+
+    it('should refresh the composer as soon as the uploader closes', async () => {
+      const upload = {
+        name: 'cyberpunk.png',
+        url: 'https://cdn.example.com/files/chat/cyberpunk.png',
+        cdnUrl: 'https://cdn.example.com/files/chat/cyberpunk.png',
+        type: 'image/png',
+        size: 1024,
+        bucket: 'chat',
+        path: '/uploads/cyberpunk.png',
+      } as any;
+      const uppy = TestBed.inject(UppyUploaderService);
+      spyOn(uppy, 'open').and.returnValue(Promise.resolve({
+        onDidDismiss: () => Promise.resolve({ data: upload }),
+      } as any));
+      spyOn(component['ngZone'], 'run').and.callThrough();
+      spyOn(component['cdr'], 'markForCheck');
+
+      await component.attachmentSelectPopover(null);
+
+      expect(component['ngZone'].run).toHaveBeenCalled();
+      expect(component['cdr'].markForCheck).toHaveBeenCalled();
+      expect(component.selectedAttachments[0].preview).toBe(upload.cdnUrl);
     });
   });
 
@@ -511,7 +538,33 @@ describe('ChatRoomComponent', () => {
       modalCtrlSpy.create.calls.reset();
     });
 
-    it(`should call modal controller when previewing file without mimetype`, async () => {
+    it('opens the PDF viewer with the file selected for the draft message', async () => {
+      const pdf = new File(['%PDF-1.4'], 'Project brief.PDF', { type: 'application/octet-stream' });
+      const url = 'https://cdn.example.com/files/chat/brief-object';
+      component.addAttachment({
+        name: pdf.name,
+        type: pdf.type,
+        extension: 'PDF',
+        size: pdf.size,
+        data: pdf,
+        url,
+        cdnUrl: url,
+        directUrl: 'https://uploads.example.com/uploads/brief',
+        bucket: 'chat',
+        path: 'files/chat/brief-object',
+      } as any);
+
+      await component.preview(component.selectedAttachments[0]);
+
+      expect(modalCtrlSpy.create).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        component: FilePreviewComponent,
+        componentProps: jasmine.objectContaining({
+          file: jasmine.objectContaining({ name: 'Project brief.PDF', localPdf: pdf }),
+        }),
+      }));
+    });
+
+    it('opens the shared file preview for an attachment without a mimetype', async () => {
       const file = {
         filename: 'unnamed.jpg',
         mimetype: null,
@@ -519,10 +572,17 @@ describe('ChatRoomComponent', () => {
         status: 'Stored'
       };
       await component.preview(file);
-      expect(modalCtrlSpy.create.calls.count()).toBe(1);
+      expect(modalCtrlSpy.create).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        component: FilePreviewComponent,
+        cssClass: 'file-preview-modal',
+        componentProps: jasmine.objectContaining({
+          url: file.url,
+          file: jasmine.objectContaining({ name: 'unnamed.jpg', url: file.url }),
+        }),
+      }));
     });
 
-    it(`should call modal controller when previewing file with mimetype`, async () => {
+    it('opens the shared file preview for an attachment with a mimetype', async () => {
       const file = {
         filename: 'unnamed.jpg',
         mimetype: 'image/jpeg',
@@ -530,7 +590,31 @@ describe('ChatRoomComponent', () => {
         status: 'Stored'
       };
       await component.preview(file);
-      expect(modalCtrlSpy.create.calls.count()).toBe(1);
+      expect(modalCtrlSpy.create).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        component: FilePreviewComponent,
+        cssClass: 'file-preview-modal',
+        componentProps: jasmine.objectContaining({
+          url: file.url,
+          file: jasmine.objectContaining({ mimetype: 'image/jpeg' }),
+        }),
+      }));
+    });
+
+    it('previews a draft attachment from its immediate URL', async () => {
+      const preview = 'https://uploads.example.com/chat/image.png?token=direct';
+      await component.preview({
+        name: 'image.png',
+        type: 'image/png',
+        url: 'https://cdn.example.com/chat/image.png',
+        preview,
+      });
+      expect(modalCtrlSpy.create).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        component: FilePreviewComponent,
+        componentProps: jasmine.objectContaining({
+          url: preview,
+          file: jasmine.objectContaining({ mimetype: 'image/png', url: preview }),
+        }),
+      }));
     });
   });
 
