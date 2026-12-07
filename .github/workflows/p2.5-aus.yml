@@ -1,5 +1,5 @@
 # Prepared for Practera 2.5. Not published.
-# Target account 898108681351 region ap-southeast-2 branch login-refactor-aus ENV live.
+# Target account 898108681351 region ap-southeast-2 branch login-refactor ENV live.
 # STACK_NAME p2-5-aus is the CloudFormation-safe proposal. A dot is not valid in a stack name.
 # VPCCIDR 20 means 10.20.0.0/16 and is not approved for provisioning.
 ################################################
@@ -20,7 +20,7 @@ on:
         default: ''
   push:
     branches:
-      - login-refactor-aus
+      - login-refactor
 
 concurrency:
   group: p2-5-aus-appv3
@@ -143,7 +143,7 @@ jobs:
           role-duration-seconds: 3600
           target-account-id: "898108681351"
           expected-role-name: github-p2-5-aus-app
-          expected-ref: refs/heads/login-refactor-aus
+          expected-ref: refs/heads/login-refactor
 
 ###############################################################
 #  ANGULAR ENVIRONMENT CREATION
@@ -253,7 +253,7 @@ jobs:
           role-duration-seconds: 3600
           target-account-id: "898108681351"
           expected-role-name: github-p2-5-aus-app
-          expected-ref: refs/heads/login-refactor-aus
+          expected-ref: refs/heads/login-refactor
 
 ##########################################################
 #  CLOUDFORMATION EXPORT VARIABLES
@@ -307,7 +307,7 @@ jobs:
           role-duration-seconds: 3600
           target-account-id: "898108681351"
           expected-role-name: github-p2-5-aus-app
-          expected-ref: refs/heads/login-refactor-aus
+          expected-ref: refs/heads/login-refactor
 
 ###############################################################
 #  SERVERLESS DEPLOYMENT
