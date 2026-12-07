@@ -1,5 +1,5 @@
 # Prepared for Practera 2.5. Not published.
-# Target account 177982947444 region us-east-1 branch login-refactor-stage ENV test.
+# Target account 177982947444 region us-east-1 branch login-refactor ENV test.
 # STACK_NAME p2-5-stage is the CloudFormation-safe proposal. A dot is not valid in a stack name.
 # VPCCIDR 20 means 10.20.0.0/16 and is not approved for provisioning.
 ################################################
@@ -20,7 +20,7 @@ on:
         default: ''
   push:
     branches:
-      - login-refactor-stage
+      - login-refactor
 
 concurrency:
   group: p2-5-stage-appv3
@@ -144,7 +144,7 @@ jobs:
           role-duration-seconds: 3600
           target-account-id: "177982947444"
           expected-role-name: github-p2-5-stage-app
-          expected-ref: refs/heads/login-refactor-stage
+          expected-ref: refs/heads/login-refactor
 
 ###############################################################
 #  ANGULAR ENVIRONMENT CREATION
@@ -254,7 +254,7 @@ jobs:
           role-duration-seconds: 3600
           target-account-id: "177982947444"
           expected-role-name: github-p2-5-stage-app
-          expected-ref: refs/heads/login-refactor-stage
+          expected-ref: refs/heads/login-refactor
 
 ##########################################################
 #  CLOUDFORMATION EXPORT VARIABLES
@@ -308,7 +308,7 @@ jobs:
           role-duration-seconds: 3600
           target-account-id: "177982947444"
           expected-role-name: github-p2-5-stage-app
-          expected-ref: refs/heads/login-refactor-stage
+          expected-ref: refs/heads/login-refactor
 
 ###############################################################
 #  SERVERLESS DEPLOYMENT
