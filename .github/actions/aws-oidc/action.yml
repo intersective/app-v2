@@ -1,6 +1,6 @@
 name: aws oidc auth
 description: |
-  Get aws oidc auth.
+  Get aws oidc auth. Practera 2.5 jobs must pass target-account-id.
 inputs:
   role-to-assume:
     description: "AWS IAM Role to assume"
@@ -8,22 +8,65 @@ inputs:
   region:
     description: "AWS Region"
     required: true
+  role-duration-seconds:
+    description: "STS session duration"
+    required: false
+    default: "900"
+  target-account-id:
+    description: "Exact Practera 2.5 account. Required for p2.5 workflows."
+    required: false
+    default: ""
+  expected-role-name:
+    description: "Role name that must appear in the assumed-role ARN"
+    required: false
+    default: ""
+  expected-ref:
+    description: "Git ref that must match GITHUB_REF"
+    required: false
+    default: ""
 runs:
-  using: "composite" # required for multiple AWS iam role assume else will return error
+  using: "composite"
   steps:
-    - name: Configure AWS Credentials
-      uses: aws-actions/configure-aws-credentials@v4
+    - name: Configure AWS credentials for a Practera 2.5 account
+      if: inputs.target-account-id != ''
+      uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a
       with:
         aws-region: ${{ inputs.region }}
         role-to-assume: ${{ inputs.role-to-assume }}
+        allowed-account-ids: ${{ inputs.target-account-id }}
         role-session-name: GitHubActions-${{ github.run_id }}
-        role-duration-seconds: 900 # minimum: 900sec, maximum: iam role session duration
+        role-duration-seconds: ${{ inputs.role-duration-seconds }}
       env:
         AWS_ACCESS_KEY_ID: ""
         AWS_SECRET_ACCESS_KEY: ""
         AWS_SESSION_TOKEN: ""
         AWS_DEFAULT_REGION: ""
         AWS_REGION: ""
+    - name: Configure AWS credentials
+      if: inputs.target-account-id == ''
+      uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a
+      with:
+        aws-region: ${{ inputs.region }}
+        role-to-assume: ${{ inputs.role-to-assume }}
+        role-session-name: GitHubActions-${{ github.run_id }}
+        role-duration-seconds: ${{ inputs.role-duration-seconds }}
+      env:
+        AWS_ACCESS_KEY_ID: ""
+        AWS_SECRET_ACCESS_KEY: ""
+        AWS_SESSION_TOKEN: ""
+        AWS_DEFAULT_REGION: ""
+        AWS_REGION: ""
+    - name: Verify the Practera 2.5 caller
+      if: inputs.target-account-id != ''
+      shell: bash
+      env:
+        TARGET_ACCOUNT_ID: ${{ inputs.target-account-id }}
+        EXPECTED_ROLE_NAME: ${{ inputs.expected-role-name }}
+        EXPECTED_REGION: ${{ inputs.region }}
+        EXPECTED_REF: ${{ inputs.expected-ref }}
+        AWS_REGION: ${{ inputs.region }}
+      run: bash "$GITHUB_ACTION_PATH/preflight.sh"
     - name: get-caller-identity is allowed to run on role.
+      if: inputs.target-account-id == ''
       run: aws sts get-caller-identity
       shell: bash
