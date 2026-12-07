@@ -65,6 +65,11 @@
                 "output": "./svg"
               },
               {
+                "glob": "plyr.svg",
+                "input": "node_modules/plyr/dist",
+                "output": "./assets/plyr"
+              },
+              {
                 "glob": "**/*",
                 "input": "node_modules/@ffmpeg/ffmpeg/dist/esm",
                 "output": "./assets/ffmpeg"

@@ -130,6 +130,10 @@ describe('SettingsPage', () => {
       graphQLFetch: pending,
       graphQLMutate: of({ data: { updateUserProfile: { success: true } } }),
     });
+    const signedAvatar = 'https://cdn.example.com/new.png?Signature=fresh';
+    apollo.graphQLFetch.and.returnValues(pending, of({ data: { user: {
+      avatar: signedAvatar, image: signedAvatar, name: 'User',
+    } } }));
     // Use the real AuthService so its cache write remains part of this race.
     (component as any).authService = new AuthService(
       {} as any, {} as any, storageSpy, utilsSpy, routerSpy, {} as any, apollo, {} as any,
@@ -144,7 +148,7 @@ describe('SettingsPage', () => {
 
     const refresh = (component as any)._retrieveUserInfo();
     await component.profileImage();
-    expect(component.profile.avatar).toBe('https://cdn.example.com/new.png');
+    expect(component.profile.avatar).toBe(signedAvatar);
 
     pending.next({ data: { user: {
       id: 1, uuid: 'uuid', name: 'User', firstName: 'First', lastName: 'Last',
@@ -154,9 +158,9 @@ describe('SettingsPage', () => {
     pending.complete();
     await refresh;
 
-    expect(component.profile.avatar).toBe('https://cdn.example.com/new.png');
-    expect(storage.getUser().avatar).toBe('https://cdn.example.com/new.png');
-    expect(storage.getUser().image).toBe('https://cdn.example.com/new.png');
+    expect(component.profile.avatar).toBe(signedAvatar);
+    expect(storage.getUser().avatar).toBe(signedAvatar);
+    expect(storage.getUser().image).toBe(signedAvatar);
   });
 
   it('should ignore openLink for unsupported keyboard key', () => {
@@ -280,7 +284,9 @@ describe('SettingsPage', () => {
     expect(authSpy.updateUserProfile).not.toHaveBeenCalled();
   });
 
-  it('persists and displays the canonical image URL instead of the authenticated upload URL', async () => {
+  it('saves upload metadata and displays the avatar returned by the profile refresh', async () => {
+    const signedAvatar = 'https://cdn/profile.png?Signature=fresh';
+    storageSpy.getUser.and.returnValue({ avatar: signedAvatar } as any);
     const uploaded = {
       tus: { uploadUrl: 'https://upload' },
       name: 'profile.png',
@@ -301,6 +307,7 @@ describe('SettingsPage', () => {
 
     expect(authSpy.updateUserProfile).toHaveBeenCalledWith({
       url: 'https://cdn/profile.png',
+      directUrl: 'https://files/profile.png',
       name: 'profile.png',
       extension: 'png',
       type: 'image/png',
@@ -308,11 +315,9 @@ describe('SettingsPage', () => {
       bucket: 'bucket',
       path: '/uploads/profile',
     });
-    expect(component.profile.avatar).toBe('https://cdn/profile.png');
-    expect(storageSpy.setUser).toHaveBeenCalledWith({
-      avatar: 'https://cdn/profile.png',
-      image: 'https://cdn/profile.png',
-    });
+    expect(authSpy.getMyInfo).toHaveBeenCalledTimes(1);
+    expect(component.profile.avatar).toBe(signedAvatar);
+    expect(storageSpy.setUser).not.toHaveBeenCalled();
     expect(notificationsServiceSpy.alert).toHaveBeenCalled();
   });
 
@@ -370,6 +375,39 @@ describe('SettingsPage', () => {
   });
 
   describe('openBadgeApp()', () => {
+    for (const event of [
+      new Event('click'),
+      new KeyboardEvent('keydown', { key: 'Enter' }),
+      new KeyboardEvent('keydown', { key: ' ' }),
+    ]) {
+      it(`waits for the Settings drawer to close before navigation (${event.type}, ${(event as KeyboardEvent).key || 'click'})`, async () => {
+        component.mode = 'modal';
+        let finishDismiss: (value: boolean) => void;
+        modalControllerSpy.dismiss.and.returnValue(new Promise<boolean>(resolve => { finishDismiss = resolve; }));
+        routerSpy.navigate.and.returnValue(Promise.resolve(true));
+
+        const navigation = component.openBadgeApp(event);
+        expect(routerSpy.navigate).not.toHaveBeenCalled();
+        finishDismiss(true);
+        await navigation;
+        expect(routerSpy.navigate).toHaveBeenCalledWith(['v3', 'badges-certificates']);
+      });
+    }
+
+    it('does not dismiss an overlay when Settings is a routed page', async () => {
+      await component.openBadgeApp(new Event('click'));
+      expect(routerSpy.navigate).toHaveBeenCalledWith(['v3', 'badges-certificates']);
+      expect(modalControllerSpy.dismiss).not.toHaveBeenCalled();
+    });
+
+    it('does not navigate if drawer dismissal rejects', async () => {
+      component.mode = 'modal';
+      const error = new Error('Dismissal failed');
+      modalControllerSpy.dismiss.and.callFake(() => Promise.reject(error));
+      await expectAsync(Promise.resolve().then(() => component.openBadgeApp(new Event('click')))).toBeRejectedWith(error);
+      expect(routerSpy.navigate).not.toHaveBeenCalled();
+    });
+
     it('navigates to badges-certificates on click', () => {
       component.openBadgeApp(new Event('click'));
 
@@ -409,6 +447,38 @@ describe('SettingsPage', () => {
 
     expect(utilsSpy.setPageTitle).toHaveBeenCalledWith('Settings - Practera');
     expect(utilsSpy.checkIsPracteraSupportEmail).toHaveBeenCalled();
+  });
+
+  for (const pageTitle of ['Local Test Experience', 'Events - Practera', 'Peer feedback']) {
+    it(`preserves ${pageTitle} while the Settings drawer opens and closes`, () => {
+      const originalTitle = document.title;
+      utilsSpy.setPageTitle.and.callFake(value => { document.title = value; });
+      document.title = pageTitle;
+      component.mode = 'modal';
+      try {
+        component.ngOnInit();
+        expect(document.title).toBe(pageTitle);
+        component.ngOnDestroy();
+        expect(document.title).toBe(pageTitle);
+      } finally {
+        document.title = originalTitle;
+      }
+    });
+  }
+
+  it('keeps a new destination title when the Settings drawer is destroyed after navigation', () => {
+    const originalTitle = document.title;
+    utilsSpy.setPageTitle.and.callFake(value => { document.title = value; });
+    component.mode = 'modal';
+    try {
+      document.title = 'Local Test Experience';
+      component.ngOnInit();
+      document.title = 'Events - Practera';
+      component.ngOnDestroy();
+      expect(document.title).toBe('Events - Practera');
+    } finally {
+      document.title = originalTitle;
+    }
   });
 
   it('should complete unsubscribe subject on destroy', () => {

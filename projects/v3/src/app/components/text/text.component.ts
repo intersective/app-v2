@@ -1,8 +1,7 @@
-import { Component, Input, forwardRef, ViewChild, ElementRef, OnInit, AfterViewInit, OnDestroy } from '@angular/core';
+import { Component, Input, forwardRef, ViewChild, ElementRef, OnInit, OnDestroy } from '@angular/core';
 import { NG_VALUE_ACCESSOR, FormControl, AbstractControl, ControlValueAccessor } from '@angular/forms';
-import { IonTextarea } from '@ionic/angular/lazy';
-import { Subject, Subscription } from 'rxjs';
-import { debounceTime, distinctUntilChanged, filter, map } from 'rxjs/operators';
+import { fromEvent, Subject, Subscription } from 'rxjs';
+import { debounceTime, distinctUntilChanged, map } from 'rxjs/operators';
 import { Question } from '../types/assessment';
 
 @Component({
@@ -18,9 +17,9 @@ import { Question } from '../types/assessment';
     }
   ]
 })
-export class TextComponent implements ControlValueAccessor, OnInit, AfterViewInit, OnDestroy {
+export class TextComponent implements ControlValueAccessor, OnInit, OnDestroy {
   @Input() submitActions$: Subject<any>;
-  subcriptions: Subscription[] = [];
+  private answerAutosave?: Subscription;
 
   @Input() question: Question;
   @Input() submission;
@@ -35,8 +34,25 @@ export class TextComponent implements ControlValueAccessor, OnInit, AfterViewIni
   @Input() isReviewerFeedbackContext = false;
   @Input() control: AbstractControl;
 
-  // answer field for submitter & reviewer
-  @ViewChild('answerEle') answerRef: IonTextarea;
+  // Angular can replace the editable textarea while the question stays mounted.
+  @ViewChild('answerEle', { read: ElementRef })
+  private set answerRef(answer: ElementRef<HTMLElement> | undefined) {
+    this.answerAutosave?.unsubscribe();
+    this.answerAutosave = undefined;
+
+    const textarea = answer?.nativeElement;
+    if (!textarea) {
+      return;
+    }
+
+    // Ionic 9 publishes textarea input as a native DOM event.
+    this.answerAutosave = fromEvent<CustomEvent<{ value?: string | null }>>(textarea, 'ionInput').pipe(
+      map(event => event.detail.value ?? ''),
+      debounceTime(800),
+      distinctUntilChanged(),
+    ).subscribe(() => this.triggerSave());
+  }
+
   // comment field for reviewer
   @ViewChild('commentEle') commentRef: ElementRef;
 
@@ -84,25 +100,8 @@ export class TextComponent implements ControlValueAccessor, OnInit, AfterViewIni
     this.submitActions$.next(action);
   }
 
-  ngAfterViewInit() {
-    if (this.answerRef?.ionInput) {
-      this.subcriptions.push(this.answerRef.ionInput.pipe(
-        map(e => e.detail.value ?? ''),
-        filter(text => text.length >= 0),
-        debounceTime(800),
-        distinctUntilChanged(),
-      ).subscribe(_answer => {
-        return this.triggerSave();
-      }));
-    }
-  }
-
   ngOnDestroy() {
-    this.subcriptions.forEach(subscription => {
-      if (!subscription.closed) {
-        subscription.unsubscribe();
-      }
-    });
+    this.answerAutosave?.unsubscribe();
   }
 
   // propagate changes into the form control

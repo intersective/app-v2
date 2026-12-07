@@ -29,6 +29,7 @@ export class SettingsPage implements OnInit, OnDestroy {
     avatar: '',
     name: ''
   };
+  private destroyed = false;
   hasMultipleStacks = false;
   currentProgramName = '';
   currentProgramImage = '';
@@ -66,9 +67,11 @@ export class SettingsPage implements OnInit, OnDestroy {
     });
   }
 
-  private async _retrieveUserInfo(): Promise<void> {
+  private async _retrieveUserInfo(failureMessage = $localize`Failed to retrieve user information`): Promise<boolean> {
     try {
-      await firstValueFrom(this.authService.getMyInfo());
+      const response = await firstValueFrom(this.authService.getMyInfo());
+      if (!environment.demo && !response?.data?.user) throw new Error('Missing user profile');
+      if (this.destroyed) return false;
       const user = this.storage.getUser();
       const {
         email,
@@ -89,9 +92,11 @@ export class SettingsPage implements OnInit, OnDestroy {
         this.currentProgramImage = programImage;
         this.cdr.markForCheck();
       });
+      return true;
     } catch (error) {
+      if (this.destroyed) return false;
       this.notificationsService.alert({
-        message: $localize`Failed to retrieve user information`,
+        message: failureMessage,
         buttons: [
           {
             text: $localize`OK`,
@@ -99,11 +104,15 @@ export class SettingsPage implements OnInit, OnDestroy {
           }
         ]
       });
+      return false;
     }
   }
 
   ngOnInit() {
-    this.utils.setPageTitle('Settings - Practera');
+    // The drawer overlays the current route, which keeps ownership of its title.
+    if (this.mode !== 'modal') {
+      this.utils.setPageTitle('Settings - Practera');
+    }
     this._retrieveUserInfo();
     this.utils.getEvent('support-email-checked')
     .pipe(takeUntil(this.unsubscribe$))
@@ -121,12 +130,13 @@ export class SettingsPage implements OnInit, OnDestroy {
   }
 
   dismiss() {
-    this.modalController.dismiss({
+    return this.modalController.dismiss({
       'dismissed': true
     });
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.unsubscribe$.next(null);
     this.unsubscribe$.complete();
   }
@@ -184,56 +194,42 @@ export class SettingsPage implements OnInit, OnDestroy {
       const modal = await this.uppyUploaderService.open('user-profile');
       const res = await modal.onDidDismiss();
 
-      // eslint-disable-next-line no-console
-      console.log('file-upload res', res);
+      const file = res?.data;
+      if (!file) return;
+      this.ngZone.run(() => {
+        this.imageUpdating = true;
+        this.cdr.markForCheck();
+      });
+      // The upload/download endpoint requires headers that an <img> cannot send.
+      const profileUrl = file.cdnUrl || file.url;
+      const response = await firstValueFrom(this.authService.updateUserProfile({
+        url: profileUrl,
+        directUrl: file.directUrl,
+        name: file.name,
+        extension: file.extension,
+        type: file.type,
+        size: file.size,
+        bucket: file.bucket,
+        path: file.path,
+      }));
 
-      if (!res?.data) {
-        return;
+      const result = response?.data?.updateUserProfile;
+      if (result?.success !== true) {
+        throw new Error(result?.message || 'Profile picture could not be updated.');
       }
 
-      const file = res.data;
-      if (file) {
-        this.ngZone.run(() => {
-          this.imageUpdating = true;
-          this.cdr.markForCheck();
-        });
-        // The upload/download endpoint requires headers that an <img> cannot send.
-        const profileUrl = file.cdnUrl || file.url;
-        const response = await firstValueFrom(this.authService.updateUserProfile({
-          url: profileUrl,
-          directUrl: file.directUrl,
-          name: file.name,
-          extension: file.extension,
-          type: file.type,
-          size: file.size,
-          bucket: file.bucket,
-          path: file.path,
-        }));
+      const refreshed = await this._retrieveUserInfo($localize`Profile picture saved. Reopen Settings to reload it.`);
+      if (!refreshed) return;
 
-        const result = response?.data?.updateUserProfile;
-        if (result?.success !== true) {
-          throw new Error(result?.message || 'Profile picture could not be updated.');
-        }
-
-        this.ngZone.run(() => {
-          this.profile.avatar = profileUrl;
-          this.storage.setUser({
-            avatar: profileUrl,
-            image: profileUrl,
-          });
-          this.cdr.markForCheck();
-        });
-
-        return this.notificationsService.alert({
-          message: $localize`Profile picture successfully updated!`,
-          buttons: [
-            {
-              text: $localize`OK`,
-              role: 'cancel'
-            }
-          ]
-        });
-      }
+      return this.notificationsService.alert({
+        message: $localize`Profile picture successfully updated!`,
+        buttons: [
+          {
+            text: $localize`OK`,
+            role: 'cancel'
+          }
+        ]
+      });
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error('profile image error', error);
@@ -293,10 +289,13 @@ export class SettingsPage implements OnInit, OnDestroy {
     return this.mailTo(event);
   }
 
-  openBadgeApp(event) {
+  async openBadgeApp(event): Promise<boolean | void> {
     if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ') {
       return;
     }
-    this.router.navigate(['v3', 'badges-certificates']);
+    if (this.mode === 'modal') {
+      await this.dismiss();
+    }
+    return this.router.navigate(['v3', 'badges-certificates']);
   }
 }

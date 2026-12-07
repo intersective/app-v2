@@ -159,7 +159,6 @@ export class PusherService {
       return;
     }
 
-    this.syncAuthHeaders();
     if (this.pusher.connection.state === 'disconnected') {
       this.pusher.connect();
     }
@@ -238,13 +237,22 @@ export class PusherService {
       // using a type assertion here so we can assign it (or wsHost) in the branch below.
       const config = {
         forceTLS: useTLS,
-        authEndpoint: this.apiurl + api.pusherAuth,
-        auth: {
+        channelAuthorization: {
+          endpoint: this.apiurl.replace(/\/+$/, '') + api.pusherAuth,
+          transport: 'ajax',
           headers: {
-            'Authorization': 'pusherKey=' + this.pusherKey,
-            'appkey': environment.appkey,
-            'apikey': apikey,
-            'timelineid': timelineId,
+            Authorization: 'pusherKey=' + this.pusherKey,
+            appkey: environment.appkey,
+          },
+          headersProvider: () => {
+            const user = this.storage.getUser();
+            if (!this.areScopesEqual(this.activeScope, this.getCurrentScope(user))) {
+              return { apikey: '', timelineid: '' };
+            }
+            return {
+              apikey: user.apikey ?? '',
+              timelineid: String(user.timelineId ?? ''),
+            };
           },
         },
       } as Options;
@@ -269,7 +277,6 @@ export class PusherService {
       }
       const newPusherInstance = new Pusher(this.pusherKey, config);
       newPusherInstance.connection
-        .bind('connecting', () => this.syncAuthHeaders())
         .bind('state_change', state => {
           // eslint-disable-next-line no-console
           console.log('pusher:state_change', state);
@@ -401,7 +408,6 @@ export class PusherService {
     this.disconnect();
     this.unsubscribeChannels();
     this.activeScope = null;
-    this.clearAuthHeaders();
   }
 
   private unsubscribeNotificationChannel(): void {
@@ -419,8 +425,8 @@ export class PusherService {
     this.pusher?.unsubscribe(channel.name);
   }
 
-  private getCurrentScope(): RealtimeScope {
-    const { programId, projectId, timelineId } = this.storage.getUser();
+  private getCurrentScope(user = this.storage.getUser()): RealtimeScope {
+    const { programId, projectId, timelineId } = user;
     return {
       programId: programId ?? null,
       projectId: projectId ?? null,
@@ -447,31 +453,6 @@ export class PusherService {
   private invalidateChannelRefreshes(): void {
     this.notificationGeneration++;
     this.chatGeneration++;
-  }
-
-  private syncAuthHeaders(): void {
-    if (!this.pusher) {
-      return;
-    }
-    const { apikey, timelineId } = this.storage.getUser();
-    const cfg = this.pusher.config as Options & { auth?: { headers?: Record<string, string> } };
-    cfg.auth = cfg.auth || {};
-    cfg.auth.headers = {
-      ...(cfg.auth.headers || {}),
-      'Authorization': 'pusherKey=' + this.pusherKey,
-      'appkey': environment.appkey,
-      'apikey': apikey,
-      'timelineid': timelineId,
-    };
-  }
-
-  private clearAuthHeaders(): void {
-    const cfg = this.pusher?.config as (Options & { auth?: { headers?: Record<string, string> } }) | undefined;
-    if (!cfg?.auth?.headers) {
-      return;
-    }
-    cfg.auth.headers.apikey = '';
-    cfg.auth.headers.timelineid = '';
   }
 
   private reconcileNotificationChannel(channelName: string | null): void {
@@ -535,7 +516,6 @@ export class PusherService {
     if (!reconnect || !this.pusher || this.pusher.connection.state !== 'disconnected') {
       return;
     }
-    this.syncAuthHeaders();
     this.pusher.connect();
   }
 
@@ -564,7 +544,6 @@ export class PusherService {
       return;
     }
 
-    this.syncAuthHeaders();
     const channel: PusherChannel = {
       name: channelName,
       subscription: this.pusher.subscribe(channelName),
@@ -668,7 +647,6 @@ export class PusherService {
       if (!retryScope || !this.isCurrentScope(retryScope)) {
         return;
       }
-      this.syncAuthHeaders();
       this.disconnect();
       this.pusher?.connect();
       await Promise.all(retryTypes.map(retryType => {

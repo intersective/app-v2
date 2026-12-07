@@ -6,14 +6,16 @@ import { IonContent, ModalController, PopoverController } from '@ionic/angular/l
 
 import { BrowserStorageService } from '@v3/services/storage.service';
 import { UtilsService } from '@v3/services/utils.service';
+import { FilePreviewService } from '@v3/services/file-preview.service';
 import { PusherService, SendMessageParam } from '@v3/services/pusher.service';
 import { ChatService, ChatChannel, Message, MessageListResult, ChannelMembers, FileResponse } from '@v3/services/chat.service';
-import { ChatPreviewComponent } from '../chat-preview/chat-preview.component';
+import { resolvePreviewKind } from '../../../components/file-preview/file-preview.component';
 import { ChatInfoComponent } from '../chat-info/chat-info.component';
 import { EditMessagePopupComponent } from '../edit-message-popup/edit-message-popup.component';
 import { Subject, Subscription, timer } from 'rxjs';
 import { debounceTime, switchMap, takeUntil, tap } from 'rxjs/operators';
 import { QuillModules } from 'ngx-quill';
+import type Quill from 'quill';
 import { UppyFileData, UppyUploaderResponse, UppyUploaderService } from '../../../components/uppy-uploader/uppy-uploader.service';
 
 enum ScrollPosition {
@@ -31,6 +33,7 @@ interface selectedAttachment {
   size: number; // size of the attachment
   extension: string; // extension of the attachment
   preview: string; // preview url
+  localPdf?: Blob;
 }
 
 @Component({
@@ -162,6 +165,7 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
     private route: ActivatedRoute,
     public popoverController: PopoverController,
     private uppyUploaderService: UppyUploaderService,
+    private filePreviewService: FilePreviewService,
     private notificationsService: NotificationsService,
     @Inject(DOCUMENT) private readonly document: Document
   ) {
@@ -183,7 +187,6 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
             }
 
             receivedMessage.file = fileObject;
-            receivedMessage.preview = this.attachmentPreview(receivedMessage.file);
           }
 
           if (
@@ -361,6 +364,13 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
     }, 500);
   }
 
+  labelMessageEditor(editor: Quill): void {
+    editor.root.setAttribute('role', 'textbox');
+    editor.root.setAttribute('aria-multiline', 'true');
+    editor.root.setAttribute('aria-label', $localize`Enter your message`);
+    this._setQuillToolbarAriaLabels();
+  }
+
   /**
    * Set aria-labels for Quill editor toolbar elements for accessibility
    */
@@ -470,25 +480,19 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
             this.ngZone.run(() => { this.loadingChatMessages = false; this.cdr.markForCheck(); });
             return;
           }
-          let messages = messageListResult.messages;
+          const messages = messageListResult.messages;
           if (messages.length === 0) {
             this.ngZone.run(() => { this.loadingChatMessages = false; this.cdr.markForCheck(); });
             return;
           }
-          messages = messages.map((msg) => {
-            if (msg.file && msg.file) {
-              msg.preview = this.attachmentPreview(msg.file);
-            }
-            return msg;
-          });
-          messages.reverse();
+          const orderedMessages = [...messages].reverse();
           this.ngZone.run(() => {
             this.messagePageCursor = messageListResult.cursor;
             this.loadingChatMessages = false;
             if (this.messageList.length > 0) {
-              this.messageList = messages.concat(this.messageList);
+              this.messageList = orderedMessages.concat(this.messageList);
             } else {
-              this.messageList = messages;
+              this.messageList = orderedMessages;
               this._scrollToBottom();
             }
             this.cdr.markForCheck();
@@ -641,7 +645,6 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
       sentAt: response.sentAt,
 
       // TBC
-      preview: this.attachmentPreview(response.file),
       senderUuid: response.senderUuid,
       senderName: response.senderName,
       senderRole: response.senderRole,
@@ -811,29 +814,6 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
     return "received-messages";
   }
 
-  getClassForMessageBody(fileObject: FileResponse) {
-    if (
-      !fileObject ||
-      !fileObject.type ||
-      (!fileObject.type.includes("image") &&
-        !fileObject.type.includes("video"))
-    ) {
-      return "";
-    }
-    if (
-      fileObject.type &&
-      fileObject.type.includes("video")
-    ) {
-      return "video-attachment-container";
-    }
-    if (
-      fileObject.type &&
-      fileObject.type.includes("image")
-    ) {
-      return "image";
-    }
-  }
-
   /**
    * check date and time diffrance between current message(message object of index) old message.
    * @param {int} message
@@ -895,24 +875,12 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
     this.scrollSubject.next();
   }
 
-  private attachmentPreview(fileResponse: FileResponse) {
-    if (!fileResponse) {
-      return;
-    }
-    let preview = `Uploaded ${fileResponse.name}`;
-    const dimension = 224;
-    if (!fileResponse.type) {
-      return preview;
-    }
-    if (fileResponse.type.includes("image")) {
-      // @TODO need new API to shrink size for preview
-      const truncatedName = fileResponse.name.length > 20 ? fileResponse.name.substring(0, 20) + '...' : fileResponse.name;
-      preview = `<img src="${fileResponse.url}" alt="${truncatedName}">`;
-    } else if (fileResponse.type.includes("video")) {
-      // we'll need to identify filetype for 'any' type fileupload
-      preview = `<app-file-display [file]="submission.answer" [fileType]="question.fileType"></app-file-display>`;
-    }
-    return preview;
+  sentAttachmentKind(file: FileResponse) {
+    return file?.url ? resolvePreviewKind(file, file.url) : null;
+  }
+
+  sentAttachmentName(file: FileResponse & { filename?: string }): string {
+    return file.name || file.filename || $localize`Attachment`;
   }
 
   getTypeByMime(mimetype: string): string {
@@ -1036,13 +1004,23 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
       return;
     }
 
-    const modal = await this.modalController.create({
-      component: ChatPreviewComponent,
-      componentProps: {
-        file,
-      },
+    if (file?.localPdf) {
+      return this.filePreviewService.openModal('', {
+        name: file.name,
+        localPdf: file.localPdf,
+      });
+    }
+
+    return this.filePreviewService.preview({
+      ...file,
+      url: file?.preview || file?.url,
+      name: file?.name || file?.filename,
+      mimetype: file?.mimetype || file?.type,
     });
-    return await modal.present();
+  }
+
+  previewSentAttachment(file: FileResponse, keyboardEvent?: KeyboardEvent) {
+    return this.preview({ ...file, allowOfficeViewer: false }, keyboardEvent);
   }
 
   // @Deprecated in case we need it later
@@ -1076,7 +1054,7 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   addAttachment(uppyRes: UppyFileData) {
-    this.selectedAttachments.push({
+    const attachment: selectedAttachment = {
       name: uppyRes.name,
       url: uppyRes.url || uppyRes.tus.uploadUrl,
       extension: uppyRes.extension,
@@ -1086,8 +1064,12 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
       // tusd custom fields
       bucket: uppyRes.bucket,
       path: uppyRes.path,
-      preview: uppyRes.directUrl || uppyRes.url || uppyRes.tus.uploadUrl,
-    });
+      preview: uppyRes.cdnUrl || uppyRes.url || uppyRes.tus.uploadUrl,
+    };
+    if (uppyRes.data instanceof Blob && resolvePreviewKind(attachment, attachment.url) === 'pdf') {
+      attachment.localPdf = uppyRes.data;
+    }
+    this.selectedAttachments.push(attachment);
   }
 
   async attachmentSelectPopover(ev: any) {
@@ -1096,7 +1078,12 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
 
     const data: UppyFileData = res.data;
     if (data) {
-      this.addAttachment(data);
+      // The uploader modal dismisses outside Angular, so the thumbnail stays
+      // hidden until the next view event (such as typing) unless we re-enter.
+      this.ngZone.run(() => {
+        this.addAttachment(data);
+        this.cdr.markForCheck();
+      });
     } else if (data) {
       this.notificationsService.presentToast("Failed to upload attachment");
     }
@@ -1111,10 +1098,6 @@ export class ChatRoomComponent implements OnInit, OnDestroy, AfterViewInit {
       attachIndex = index;
     }
     this.selectedAttachments.splice(attachIndex, 1);
-  }
-
-  download(file: FileResponse): void {
-    return this.utils.downloadFile(file.url, file.name);
   }
 
   /**
