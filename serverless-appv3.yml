@@ -36,6 +36,7 @@ resources:
     HadVersioning: !Equals [ '${env:S3VERSIONING}', 'false-but-was-true']
     HasNoncurrentVersionExpirationInDays: !Not [!Equals [ '${env:NONCURRENTVERSION_EXPIREINDAYS}', 0]]
     LiveServerOnly: !Equals [ '${env:ENV}', 'live']
+    IsSandboxStack: !Equals [ '${env:STACK_NAME}', 'p2-sandbox']
   
     
   Resources:
@@ -204,7 +205,11 @@ resources:
     Route53RecordV2:
       Type: 'AWS::Route53::RecordSetGroup'
       Properties:
-        HostedZoneId: {'Fn::ImportValue': '${env:STACK_NAME}-PublicHostedZoneId-${env:ENV}'}
+        HostedZoneId:
+          Fn::ImportValue: !If
+            - IsSandboxStack
+            - ${env:STACK_NAME}-PublicHostedZoneId-${env:ENV}
+            - ${env:STACK_NAME}-PublicLegacyHostedZoneId-${env:ENV}
         RecordSets:
         - Name: ${env:AppV3S3Bucket}
           Type: CNAME
