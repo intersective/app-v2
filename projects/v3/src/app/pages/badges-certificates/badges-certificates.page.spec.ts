@@ -66,7 +66,9 @@ describe('BadgesCertificatesPage', () => {
     routerSpy = jasmine.createSpyObj('Router', ['navigate']);
     modalCtrlSpy = jasmine.createSpyObj('ModalController', ['create']);
     achievementSvcSpy = jasmine.createSpyObj('AchievementService', ['getBadges']);
-    utilsSpy = jasmine.createSpyObj('UtilsService', ['setPageTitle', 'isMobile']);
+    const textUtils = new UtilsService(document, undefined, undefined, undefined);
+    utilsSpy = jasmine.createSpyObj('UtilsService', ['setPageTitle', 'isMobile', 'decodeHtmlEntitiesInText']);
+    utilsSpy.decodeHtmlEntitiesInText.and.callFake(textUtils.decodeHtmlEntitiesInText.bind(textUtils));
 
     achievementSvcSpy.getBadges.and.returnValue(of(BADGES));
 
@@ -103,6 +105,20 @@ describe('BadgesCertificatesPage', () => {
 
   it('should not be loading after badges arrive', () => {
     expect(component.loading).toBeFalse();
+  });
+
+  it('uses decoded badge titles in the profile badge button labels', () => {
+    achievementSvcSpy.getBadges.and.returnValue(of([
+      { ...BADGES[0], name: 'Research &amp; Design' },
+      { ...BADGES[1], name: 'Planning &amp; Delivery', points: 0 },
+    ]));
+    const badgesFixture = TestBed.createComponent(BadgesCertificatesPage);
+    badgesFixture.detectChanges();
+
+    const content: HTMLElement = badgesFixture.nativeElement;
+    const rows = content.querySelectorAll('app-list-item[role="button"]');
+    const labels = Array.from(rows, row => row.getAttribute('aria-label'));
+    expect(labels).toEqual(['Research & Design (earned), 50 points', 'Planning & Delivery (not yet earned)']);
   });
 
   describe('tab filtering', () => {
