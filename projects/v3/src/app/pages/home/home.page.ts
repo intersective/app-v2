@@ -85,7 +85,7 @@ export class HomePage implements OnInit, OnDestroy, AfterViewChecked {
     private router: Router,
     private homeService: HomeService,
     private achievementService: AchievementService,
-    private utils: UtilsService,
+    protected readonly utils: UtilsService,
     private notification: NotificationsService,
     private sharedService: SharedService,
     private storageService: BrowserStorageService,

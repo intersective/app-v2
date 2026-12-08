@@ -6,19 +6,20 @@
   aria-modal="true"
   aria-hidden="false">
 
-  <h2 class="for-accessibility">{{achievement?.name}}</h2>
+  @let badgeName = displayName;
+  <h2 class="for-accessibility">{{badgeName}}</h2>
 
   <div class="image-section ion-text-center">
     <img
       [src]="achievement?.badge || '/assets/achievement-popup-default.svg'"
-      [alt]="achievement?.name"
+      [alt]="badgeName"
       [ngClass]="{'black-white-image': !achievement?.isEarned}"
       class="badge-image" />
   </div>
 
   <div class="details-section ion-text-center">
-    @if (achievement?.name) {
-      <p class="headline-6 badge-name">{{achievement.name}}</p>
+    @if (badgeName) {
+      <p class="headline-6 badge-name">{{badgeName}}</p>
     }
 
     @if (achievement?.type) {

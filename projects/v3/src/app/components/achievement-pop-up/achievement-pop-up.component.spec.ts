@@ -42,6 +42,8 @@ describe('AchievementPopUpComponent', () => {
 
   beforeEach(waitForAsync(() => {
     modalCtrlSpy = jasmine.createSpyObj('ModalController', ['dismiss']);
+    const utils = new UtilsService(document, undefined, undefined, undefined);
+    spyOn(utils, 'isMobile').and.returnValue(false);
 
     TestBed.configureTestingModule({
       declarations: [ AchievementPopUpComponent ],
@@ -53,7 +55,7 @@ describe('AchievementPopUpComponent', () => {
         },
         {
           provide: UtilsService,
-          useValue: jasmine.createSpyObj('UtilsService', [ 'isMobile' ])
+          useValue: utils
         },
       ],
     })
@@ -74,6 +76,28 @@ describe('AchievementPopUpComponent', () => {
 
     const image: HTMLImageElement = fixture.nativeElement.querySelector('#achievement-image');
     expect(image.getAttribute('src')).toBe('assets/achievement-popup-default.svg');
+  });
+
+  it('decodes the badge name in the earned notification and its accessibility text', () => {
+    const popup = TestBed.createComponent(AchievementPopUpComponent);
+    popup.componentInstance.type = 'notification';
+    popup.componentInstance.achievement = { ...defaultAchievement, name: 'test &amp; badge' };
+    popup.detectChanges();
+
+    const content: HTMLElement = popup.nativeElement;
+    expect(content.querySelector('.description').textContent).toBe('test & badge');
+    expect(content.querySelector('h2').textContent).toBe('test & badge');
+    expect(content.querySelector('img').alt).toBe('test & badge');
+  });
+
+  it('decodes the badge name in the experience details and its accessible label', () => {
+    const popup = TestBed.createComponent(AchievementPopUpComponent);
+    popup.componentInstance.achievement = { ...defaultAchievement, name: 'test &amp; badge' };
+    popup.detectChanges();
+
+    const title: HTMLElement = popup.nativeElement.querySelector('p.headline-6');
+    expect(title.textContent).toBe('test & badge');
+    expect(title.getAttribute('aria-label')).toBe('test & badge');
   });
 
   function badgeText(type: string, points: number | undefined, hideName?: boolean): string {

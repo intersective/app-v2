@@ -34,7 +34,7 @@ export class BadgesCertificatesPage implements OnInit, OnDestroy {
     private router: Router,
     private modalController: ModalController,
     private achievementService: AchievementService,
-    private utils: UtilsService,
+    protected readonly utils: UtilsService,
     private cdr: ChangeDetectorRef,
     private ngZone: NgZone,
   ) {}

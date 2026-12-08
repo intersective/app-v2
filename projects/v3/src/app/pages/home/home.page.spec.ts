@@ -88,7 +88,11 @@ describe('HomePage', () => {
     const fastFeedbackServiceSpy = jasmine.createSpyObj('FastFeedbackService', {
       'pullFastFeedback': of(null),
     });
-    const utilsServiceSpy = jasmine.createSpyObj('UtilsService', ['setPageTitle', 'isMobile', 'ucfirst']);
+    const textUtils = new UtilsService(document, undefined, undefined, undefined);
+    const utilsServiceSpy = jasmine.createSpyObj<UtilsService>('UtilsService', [
+      'setPageTitle', 'isMobile', 'ucfirst', 'decodeHtmlEntitiesInText',
+    ]);
+    utilsServiceSpy.decodeHtmlEntitiesInText.and.callFake(textUtils.decodeHtmlEntitiesInText.bind(textUtils));
     utilsServiceSpy.ucfirst.and.callFake((value: string) =>
       value ? value.charAt(0).toUpperCase() + value.slice(1) : value
     );
@@ -485,6 +489,22 @@ describe('HomePage', () => {
       await component.updateDashboard();
       expect(component.pulseCheckSkills).toEqual([]);
     });
+  });
+
+  it('uses decoded badge titles in the Badges & Points button labels', () => {
+    const badge = { description: '', type: 'badge', badge: '' };
+    const badgesFixture = TestBed.createComponent(HomePage);
+    badgesFixture.componentInstance.achievements = [
+      { ...badge, id: 1, name: 'Research &amp; Design', isEarned: true, points: 17 },
+      { ...badge, id: 2, name: 'Planning &amp; Delivery', isEarned: false },
+    ];
+    badgesFixture.componentInstance.display = 'badges';
+    badgesFixture.detectChanges();
+
+    const content: HTMLElement = badgesFixture.nativeElement;
+    const rows = content.querySelectorAll('#badges-panel app-list-item[role="button"]');
+    const labels = Array.from(rows, row => row.getAttribute('aria-label'));
+    expect(labels).toEqual(['Research & Design (earned), 17 points', 'Planning & Delivery (locked)']);
   });
 
   describe('Ionic content tab accessibility', () => {

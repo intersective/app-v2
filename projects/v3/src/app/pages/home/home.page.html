@@ -386,7 +386,9 @@
       [endingIconColor]="achievement.isEarned ? 'success' : 'medium'"
       tabindex="0"
       role="button"
-      [attr.aria-label]="achievement.name + (achievement.isEarned ? ' (earned)' : ' (locked)') + (achievement.points ? ', ' + achievement.points + ' points' : '')"
+      [attr.aria-label]="utils.decodeHtmlEntitiesInText(achievement.name)
+        + (achievement.isEarned ? ' (earned)' : ' (locked)')
+        + (achievement.points ? ', ' + achievement.points + ' points' : '')"
     i18n-subtitle1></app-list-item>
   }
 </ng-template>

@@ -38,7 +38,6 @@ describe('BadgeDetailModalComponent', () => {
   let alertCtrlSpy: jasmine.SpyObj<AlertController>;
   let loadingCtrlSpy: jasmine.SpyObj<LoadingController>;
   let achievementSvcSpy: jasmine.SpyObj<AchievementService>;
-  let utilsSpy: jasmine.SpyObj<UtilsService>;
   let httpMock: HttpTestingController;
 
   const loadingMock = {
@@ -54,7 +53,8 @@ describe('BadgeDetailModalComponent', () => {
       'getCertificateUrl',
       'rebadgeOpenBadge',
     ]);
-    utilsSpy = jasmine.createSpyObj('UtilsService', ['isMobile']);
+    const utils = new UtilsService(document, undefined, undefined, undefined);
+    spyOn(utils, 'isMobile').and.returnValue(false);
 
     loadingCtrlSpy.create.and.returnValue(Promise.resolve(loadingMock as any));
 
@@ -67,7 +67,7 @@ describe('BadgeDetailModalComponent', () => {
         { provide: AlertController, useValue: alertCtrlSpy },
         { provide: LoadingController, useValue: loadingCtrlSpy },
         { provide: AchievementService, useValue: achievementSvcSpy },
-        { provide: UtilsService, useValue: utilsSpy },
+        { provide: UtilsService, useValue: utils },
       ],
     }).compileComponents();
 
@@ -88,6 +88,28 @@ describe('BadgeDetailModalComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  for (const [name, displayName] of [
+    ['test &amp; badge', 'test & badge'],
+    ['Research & Design', 'Research & Design'],
+    ['Research &copycat;', 'Research &copycat;'],
+    ['Research &lt;Lab&gt; &#38; Design&semi;', 'Research <Lab> & Design;'],
+    ['Research <Lab> &amp; Design', 'Research <Lab> & Design'],
+    ['Research &amp;amp; Design', 'Research &amp; Design'],
+  ]) {
+    it(`renders "${name}" as plain badge-name text`, () => {
+      const modal = TestBed.createComponent(BadgeDetailModalComponent);
+      modal.componentInstance.achievement = { ...EARNED_BADGE, name };
+      modal.detectChanges();
+
+      const content: HTMLElement = modal.nativeElement;
+      const title = content.querySelector('.badge-name');
+      expect(title.textContent).toBe(displayName);
+      expect(title.childElementCount).toBe(0);
+      expect(content.querySelector('h2').textContent).toBe(displayName);
+      expect(content.querySelector('img').alt).toBe(displayName);
+    });
+  }
 
   describe('hasCertificate', () => {
     it('returns true when certificateUrl is an https URL', () => {
