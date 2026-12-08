@@ -842,6 +842,14 @@ export class UtilsService {
     return tempDiv.textContent || '';
   }
 
+  decodeHtmlEntitiesInText(input: string | null | undefined): string {
+    return input?.replace(/&(?:[a-z][a-z0-9]*|#\d+|#x[0-9a-f]+);/gi, entity => {
+      const decoded = this.decodeHtmlEntities(entity);
+      // A partial match leaves the original semicolon after the decoded prefix.
+      return decoded.endsWith(';') && decoded !== ';' ? entity : decoded;
+    }) ?? '';
+  }
+
   // set page title
   setPageTitle(title: string) {
     const decodedTitle = this.decodeHtmlEntities(title);

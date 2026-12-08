@@ -28,6 +28,10 @@ export class BadgeDetailModalComponent implements OnInit {
 
   ngOnInit() {}
 
+  get displayName(): string {
+    return this.utils.decodeHtmlEntitiesInText(this.achievement?.name);
+  }
+
   get isMobile() {
     return this.utils.isMobile();
   }

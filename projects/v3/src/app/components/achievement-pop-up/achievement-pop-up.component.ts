@@ -24,6 +24,10 @@ export class AchievementPopUpComponent {
     private utils: UtilsService,
   ) {}
 
+  get displayName(): string {
+    return this.utils.decodeHtmlEntitiesInText(this.achievement?.name);
+  }
+
   get isMobile() {
     return this.utils.isMobile();
   }
